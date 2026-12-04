@@ -1,0 +1,79 @@
+/* Public mobile layout. Desktop and organizer pages are intentionally unchanged. */
+@media (max-width: 760px) {
+  body:not(.admin) .nav { min-height: 0; gap: 4px 12px; padding-block: 6px; }
+  body:not(.admin) .nav-links { flex-wrap: wrap; gap: 4px 14px; }
+  body:not(.admin) .nav-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  body:not(.admin) .nav .phone:not([hidden]) { min-width: 44px; min-height: 44px; justify-content: center; }
+  .hero { min-height: 0; }
+  .hero-layout { padding-block: 12px 20px; }
+  .hero-copy { margin-block: 0; padding-block: 12px 16px; min-width: 0; }
+  .hero-subtitle { margin-block: 6px 8px; max-width: 100%; }
+  .hero .school { margin-top: 8px; max-width: 100%; white-space: normal; }
+  .hero .school .icon { flex: none; }
+  .hero .hero-actions { width: 100%; gap: 4px; align-items: center; }
+  .hero .hero-cta { width: 100%; min-height: 48px; margin-top: 12px; justify-content: center; }
+  .hero .hero-tickets-link:not([hidden]) { justify-content: center; }
+  .event-facts:not([hidden]) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .event-fact { min-height: 0; padding: 8px 10px; }
+  .event-fact > div { display: grid; gap: 2px; min-width: 0; }
+  .event-fact p { margin: 0; }
+  .event-description-section { padding-block: 28px 30px; }
+  .event-description-section p { line-height: 1.55; }
+  .contact-hero { min-height: 0; }
+  .contact-hero-inner { padding-block: 30px 34px; }
+  .contact-hero h1 { font-size: clamp(2.6rem, 11vw, 4.2rem); overflow-wrap: anywhere; }
+  .contact-event-details { gap: 12px; margin-block: 18px; }
+  .contact-hero-copy #contact-seat-link:not([hidden]) { width: 100%; min-height: 48px; justify-content: center; }
+  .contact-help { padding-block: 28px 32px; gap: 16px; }
+  .contact-method { gap: 12px; padding-block: 12px; }
+  .contact-method > div { min-width: 0; overflow-wrap: anywhere; }
+  .booking-page .demo-event-summary { padding-block: 12px; }
+  .booking-page .hall { padding-block: 24px 32px; }
+  .booking-page .section-heading { margin-bottom: 18px; }
+  .booking-page .section-heading h1 { font-size: clamp(2rem, 8vw, 3rem); }
+  .booking-page .section-heading p { margin-top: 8px; }
+  .booking-page :is(.map-card,.cart) { padding: 12px; min-width: 0; }
+  .booking-page .legend { gap: 4px 10px; margin-block: 10px; }
+  .booking-page .map-view-controls { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; gap: 6px; }
+  .booking-page .map-view-controls .sector-filter:not([hidden]) { display: contents; }
+  .booking-page .map-view-controls button { min-width: 0; min-height: 44px; padding: 6px; overflow-wrap: anywhere; }
+  .booking-page .map-controls .zoom { margin-left: auto; }
+  .booking-page .map-scroll { max-height: 52vh; max-height: 52dvh; }
+  .booking-page #seat-plan:not(.overview-plan) button.seat { font-size: clamp(9px,calc(var(--seat) * .32),13px); }
+  .booking-page .cart.mobile-cart { max-height: 40vh; max-height: 40dvh; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .booking-page .cart.mobile-cart .icon-button { width: 44px; height: 44px; }
+  .booking-page .cart.mobile-cart .cart-actions button { min-height: 44px; }
+  body.booking-page:has(.mobile-cart) footer { padding-bottom: calc(40vh + 72px); padding-bottom: calc(40dvh + 72px); }
+  footer { padding-block: 26px 72px; }
+  footer .footer-grid { gap: 12px 16px; }
+  footer .footer-grid > div { min-width: 0; overflow-wrap: anywhere; }
+  footer .footer-note { margin-top: 16px; padding-top: 12px; }
+  .support-chat { right: max(10px,env(safe-area-inset-right)); bottom: max(10px,env(safe-area-inset-bottom)); }
+  .support-chat .support-chat-toggle { width: 48px; min-height: 48px; padding: 0; justify-content: center; }
+  .support-chat-toggle span { display: none; }
+  .support-chat .support-chat-panel { bottom: 58px; max-height: calc(100vh - 82px); max-height: calc(100dvh - 82px); }
+  body:has(.cart.mobile-cart) .support-chat { bottom: calc(40vh + 10px); bottom: calc(40dvh + 10px); }
+  body:has(dialog[open]) .support-chat { visibility: hidden; }
+  .booking-page { --ui-dialog-padding: 16px; --invitation-flow-title: clamp(1.75rem,7vw,2rem); }
+  .booking-page #booking-dialog, .booking-page #saved-tickets-dialog, .booking-page #seat-hold-expired {
+    width: calc(100% - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+    border-radius: 20px; overscroll-behavior: contain;
+  }
+  .booking-page #booking-dialog { padding: 16px; scroll-padding-block: 52px 16px; }
+  .booking-page #booking-dialog .close-dialog { position: sticky; top: 0; float: right; z-index: 3; margin: -6px -6px -38px 0; background: var(--booking-panel,#ebebf3); }
+  .booking-page #booking-dialog .booking-step-header h2,
+  .booking-page #saved-tickets-dialog .saved-tickets-header h2 { font-size: clamp(1.75rem,7vw,2rem); line-height: 1.1; }
+  .booking-page #booking-dialog .booking-step-header { padding-right: 40px; }
+  .booking-page #booking-dialog .eyebrow, .booking-page #saved-tickets-dialog .eyebrow { overflow-wrap: anywhere; }
+  .booking-page #guest-form { gap: 5px; margin-top: 12px; }
+  .booking-page :is(#guest-form,#recover-ticket-form) input:not([type=checkbox]) { min-height: 44px; font-size: 16px; margin-bottom: 4px; scroll-margin-block: 52px 16px; }
+  .booking-page :is(#booking-dialog,#saved-tickets-dialog) :is(.gold-button,.quiet-button) { min-height: 48px; }
+  .booking-page #saved-tickets-dialog .saved-tickets-header { padding: 16px 54px 12px 16px; }
+  .booking-page #saved-tickets-dialog .saved-tickets-body { padding: 12px 16px 16px; }
+  .manage-booking-page { --ui-dialog-padding: 16px; --invitation-flow-title: clamp(1.75rem,7vw,2rem); }
+  .manage-booking-page .manage-booking-card { border-radius: 20px; }
+}
+@media (max-width: 360px) {
+  body:not(.admin) .nav-links { gap: 2px 9px; }
+  footer .footer-grid { grid-template-columns: minmax(0,1fr); }
+}
