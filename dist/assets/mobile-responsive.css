@@ -115,3 +115,28 @@
   #mobile-cart-toggle { display: none; }
   .mobile-dialog-toolbar, .mobile-dialog-content { display: contents; }
 }
+
+/* Third pass: compact public layout and usable seat selection. */
+@media (max-width: 760px) {
+  body:not(.admin) .nav { row-gap: 0; padding-block: 2px; }
+  body:not(.admin) .nav-links a { min-height: 44px; }
+  .hero .hero-copy { text-shadow: 0 1px 5px rgba(0,0,0,.65); }
+  .hero .hero-cta { text-shadow: none; }
+  .contact-event-details strong { overflow-wrap: break-word; }
+  .booking-page .map-card { padding: 10px; }
+  .booking-page .map-scroll { max-height: 55dvh; scroll-padding: 8px; }
+  .booking-page .cart.mobile-cart { max-height: 35vh; max-height: 35dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .booking-page .cart.mobile-cart:not(.cart-expanded) { max-height: none; }
+  .booking-page .cart.mobile-cart .icon-button { width: 44px; height: 44px; }
+  .booking-page .cart.mobile-cart #mobile-cart-toggle { min-width: 44px; min-height: 44px; }
+  body.booking-page:has(.mobile-cart) footer { padding-bottom: calc(var(--mobile-cart-height,110px) + 72px); }
+  body:has(.cart.mobile-cart) .support-chat { bottom: calc(var(--mobile-cart-height,110px) + 12px + env(safe-area-inset-bottom)); }
+  body:has(.cart.mobile-cart.cart-expanded) .support-chat:not(:focus-within) { visibility: hidden; }
+  body footer .footer-grid { align-items: start; }
+  body footer .footer-note { padding-right: 56px; }
+}
+@media (max-width: 360px) {
+  body footer .footer-grid { grid-template-columns: minmax(0,1fr); }
+  body:not(.admin) .nav-links { gap: 2px 9px; }
+  .booking-page .cart.mobile-cart .cart-header { flex-wrap: wrap; }
+}
