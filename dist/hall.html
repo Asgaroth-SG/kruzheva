@@ -247,7 +247,7 @@
  const measure = () => {
   const active = mobile.matches && cart.classList.contains('mobile-cart');
   document.body.style.setProperty('--mobile-cart-height', active ? cart.getBoundingClientRect().height + 'px' : '0px');
-  if (!active) { cart.classList.remove('cart-expanded'); toggle.setAttribute('aria-expanded','false'); toggle.textContent='⌃'; }
+  if (!active && cart.classList.contains('cart-expanded')) { cart.classList.remove('cart-expanded'); toggle.setAttribute('aria-expanded','false'); toggle.setAttribute('aria-label','Показать выбранные места'); toggle.textContent='⌃'; }
  };
  toggle.addEventListener('click', () => {
   const expanded = cart.classList.toggle('cart-expanded');
