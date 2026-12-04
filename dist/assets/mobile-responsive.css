@@ -171,3 +171,32 @@
   .support-chat-success { overflow-wrap:anywhere; }
   .support-chat [hidden] { display:none !important; }
 }
+
+/* Invitation and cancellation flows: readable controls, no horizontal overflow. */
+@media (max-width:760px) {
+  .booking-page #guest-form { row-gap:8px; }
+  .booking-page #guest-form > label:not(.consent-field) { margin-top:4px; }
+  .booking-page #guest-form > input:not([type=checkbox]) { margin-bottom:0; }
+  .booking-page #guest-form .consent-field { margin-block:8px; }
+  .booking-page #guest-form button[type=submit] { min-height:48px; width:100%; }
+  .booking-page .ticket-email-verification:not([hidden]) { gap:12px; min-width:0; }
+  .booking-page .ticket-email-verification form:not([hidden]) { gap:10px; }
+  .booking-page #ticket-verification-code { font-size:20px; letter-spacing:.16em; text-align:center; min-height:48px; }
+  .booking-page #ticket-verification-code::placeholder { font-size:16px; letter-spacing:normal; }
+  .booking-page #ticket-code-recipient { overflow-wrap:anywhere; }
+  .booking-page #ticket-checkout-summary:not([hidden]) { padding:8px 10px; border:1px solid #d3d3e2; border-radius:9px; }
+  .booking-page .ticket-seat-actions { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin-block:12px; }
+  .booking-page .ticket-seat-actions > :not([hidden]) { width:100%; min-height:48px; justify-content:center; }
+  .booking-page #ticket-mail-status { overflow-wrap:anywhere; margin-block:10px; }
+  .booking-page .saved-ticket-actions { gap:8px; flex-wrap:wrap; }
+  .concert-invitation-page .invitation-page { padding-bottom:84px; }
+  .concert-invitation-page .concert-invitation { min-width:0; overflow-wrap:anywhere; }
+  .concert-invitation-page .invitation-qr-frame { max-width:100%; margin-inline:auto; }
+  .concert-invitation-page #invitation-qr { max-width:100%; height:auto; }
+  .concert-invitation-page .concert-invitation-actions { display:grid; gap:10px; }
+  .concert-invitation-page #invitation-save { width:100%; min-height:48px; }
+  .manage-booking-page { align-items:start; padding:12px 12px calc(16px + env(safe-area-inset-bottom)); }
+  .manage-booking-page .manage-booking-card { width:min(100%,510px); padding:16px; }
+  .manage-booking-page .manage-actions { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .manage-booking-page :is(.manage-primary,.manage-keep,.manage-danger) { min-height:48px; white-space:normal; }
+}
