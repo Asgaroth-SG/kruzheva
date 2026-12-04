@@ -549,6 +549,15 @@ function renderSavedBookingList(verified) {
 async function renderSavedBookings() {
   const verified = A() && a ? await refreshServerSeats(a.id).then(() => true, () => false) : false;
   renderSavedBookingList(verified);
+  let notice = document.querySelector("#saved-offline-notice");
+  if (!notice) {
+    notice = d("p", "system-message");
+    notice.id = "saved-offline-notice";
+    notice.setAttribute("role", "status");
+    ht.before(notice);
+  }
+  notice.hidden = !A() || !a || verified;
+  if (!notice.hidden) systemMessage(notice, "warning", "Не удалось проверить актуальность приглашений", "Показаны сохранённые на устройстве данные. Проверьте подключение к интернету и откройте список снова.");
 }
 async function openSavedDialog(recover = false) {
   if (ct.open || lt.disabled) return;
