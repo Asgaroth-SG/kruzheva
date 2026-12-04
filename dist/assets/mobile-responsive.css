@@ -140,3 +140,34 @@
   body:not(.admin) .nav-links { gap: 2px 9px; }
   .booking-page .cart.mobile-cart .cart-header { flex-wrap: wrap; }
 }
+
+/* Visible viewport: keep controls inside the area above the keyboard. */
+@media (max-width:760px) {
+  body.booking-page dialog.booking-dialog[open] {
+    position:fixed; inset:auto; left:50%; top:calc(var(--visible-top,0px) + var(--visible-height,100dvh)/2);
+    transform:translate(-50%,-50%); margin:0;
+    max-height:calc(var(--visible-height,100dvh) - 24px);
+    box-sizing:border-box;
+  }
+  .booking-page #booking-dialog .mobile-dialog-toolbar { height:0; padding:0; position:relative; z-index:5; }
+  .booking-page #booking-dialog .mobile-dialog-toolbar .close-dialog { position:absolute; top:8px; right:8px; width:44px; height:44px; }
+  .booking-page #booking-dialog .mobile-dialog-content { padding-top:16px; scroll-padding-top:52px; }
+  .booking-page #booking-dialog .booking-step-header { padding-right:42px; }
+  .booking-page dialog input:not([type=checkbox]):focus,
+  .support-chat-form :is(input:not([type=checkbox]),textarea):focus { outline:2px solid #694c8d; outline-offset:1px; }
+  .support-chat:has(.support-chat-panel:not([hidden])) { visibility:visible; }
+  body:has(dialog[open]) .support-chat { visibility:hidden; }
+  .support-chat:has(.support-chat-panel:not([hidden])) .support-chat-toggle { visibility:hidden; }
+  .support-chat .support-chat-panel:not([hidden]) {
+    position:fixed; inset:auto; right:12px; top:calc(var(--visible-top,0px) + 12px);
+    width:min(380px,calc(100vw - 24px)); max-height:calc(var(--visible-height,100dvh) - 24px);
+  }
+  .support-chat-body { min-height:0; }
+  .support-chat-close { width:44px; height:44px; }
+  .support-chat-head { grid-template-columns:82px minmax(0,1fr) 44px; }
+  .support-chat-form textarea::placeholder { font-weight:400; }
+  .support-chat-form { margin-top:0; padding-top:0; border-top:0; }
+  .support-chat-answer { margin:0 0 4px; }
+  .support-chat-success { overflow-wrap:anywhere; }
+  .support-chat [hidden] { display:none !important; }
+}
