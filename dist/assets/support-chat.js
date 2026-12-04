@@ -52,6 +52,31 @@ showFormValidation(form, status, {
   message: 'Опишите ваш вопрос. В сообщении должно быть не менее 10 символов.',
   consent: 'Отметьте согласие на обработку данных, чтобы отправить сообщение.',
 })
+const greeting = root.querySelector('.support-chat-greeting')
+const back = document.createElement('button')
+back.type = 'button'
+back.className = 'support-chat-write'
+back.textContent = '← Вернуться к вопросам'
+back.hidden = true
+form.before(back)
+const success = document.createElement('div')
+success.className = 'support-chat-success'
+success.setAttribute('role','status')
+success.hidden = true
+form.after(success)
+let mailAvailable = false
+function showScreen(screen) {
+  const questions = screen === 'questions'
+  greeting.hidden = !questions
+  options.hidden = !questions
+  write.hidden = !questions || !mailAvailable
+  fallback.hidden = !questions || mailAvailable
+  form.hidden = screen !== 'form'
+  success.hidden = screen !== 'success'
+  back.hidden = questions
+  root.querySelector('.support-chat-body').scrollTop = 0
+}
+back.addEventListener('click', () => { showScreen('questions'); write.focus() })
 let availabilityChecked = false
 
 async function checkAvailability() {
@@ -61,8 +86,8 @@ async function checkAvailability() {
     const response = await fetch('/api/public', { cache: 'no-store' })
     if (!response.ok) throw new Error('API unavailable')
     const data = await response.json()
-    write.hidden = !data.mailEnabled
-    fallback.hidden = Boolean(data.mailEnabled)
+    mailAvailable = Boolean(data.mailEnabled)
+    showScreen('questions')
   } catch { fallback.hidden = false }
 }
 
@@ -148,6 +173,9 @@ function openHallDialog(recovery) {
 
 root.querySelectorAll('[data-topic]').forEach(button => button.addEventListener('click', () => {
   const { title, body, actions } = topics[button.dataset.topic]
+  if (!answer.hidden && answer.previousElementSibling === button) { answer.hidden = true; button.setAttribute('aria-expanded','false'); return }
+  options.querySelectorAll('[data-topic]').forEach(item => item.setAttribute('aria-expanded',String(item === button)))
+  button.after(answer)
   answer.replaceChildren()
   const heading = document.createElement('strong')
   const copy = document.createElement('p')
@@ -177,7 +205,7 @@ root.querySelectorAll('[data-topic]').forEach(button => button.addEventListener(
   answer.scrollIntoView({ block: 'nearest' })
 }))
 
-write.addEventListener('click', () => { form.hidden = !form.hidden; if (!form.hidden) form.elements.namedItem("name").focus() })
+write.addEventListener('click', () => { showScreen('form'); form.elements.namedItem('name').focus() })
 form.addEventListener('submit', async event => {
   event.preventDefault()
   if (!form.reportValidity()) return
@@ -205,10 +233,13 @@ form.addEventListener('submit', async event => {
       return
     }
     form.reset()
-    systemMessage(status, result.confirmationSent ? 'success' : 'warning',
+    systemMessage(success, result.confirmationSent ? 'success' : 'warning',
       `Обращение № ${result.reference} принято`,
       result.confirmationSent ? 'Письмо с номером обращения отправлено на вашу почту.'
         : 'Не удалось отправить письмо с номером обращения. Сохраните номер, чтобы уточнить статус.')
+    status.replaceChildren()
+    showScreen('success')
+    back.focus()
   } catch { systemMessage(status, 'error', 'Не удалось проверить результат отправки', systemCopy.retry) }
   finally { button.disabled = false }
 })

@@ -6,7 +6,7 @@ import { seatLabel } from "./seat-label.js";
 import { setupInvitationEmail } from "./invitation-email.js?v=recovery-code";
 import { buildInvitationPdf } from "./invitation-pdf.js?v=2";
 import { watchEventStatus } from "./event-status.js";
-import { I as findPublishedEvent } from "./demo-events-flow-v3.js";
+import { I as findPublishedEvent, j as refreshServerSeats } from "./demo-events-flow-v3.js";
 
 function formatGuestPhone(value) {
   const phone = value.trim();
@@ -221,7 +221,7 @@ R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.
   const overhead = at ? 94 + columns * 4 : 137;
   const fittedSeat = Math.max(bt, Math.min(25, Math.floor((nt.clientWidth - overhead) / columns)));
   const choosingOnPhone = wt.matches && Boolean(z);
-  const seatSize = j === "auto" ? (choosingOnPhone ? 52 : fittedSeat) : Math.max(choosingOnPhone ? 52 : bt, j);
+  const seatSize = j === "auto" ? (choosingOnPhone ? Math.max(26, Math.min(32, Math.floor(nt.clientWidth / 10))) : fittedSeat) : Math.max(choosingOnPhone ? 24 : bt, j);
   R.style.setProperty("--seat", seatSize + "px");
   R.classList.toggle("overview-plan", !z);
   R.style.zoom = "";
@@ -231,7 +231,7 @@ R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.
 }
 function St(delta) {
   const seatSize = Number.parseFloat(R.style.getPropertyValue("--seat"));
-  j = Math.min(76, Math.max(wt.matches && z ? 52 : bt, seatSize + delta));
+  j = Math.min(76, Math.max(wt.matches && z ? 24 : bt, seatSize + delta));
   q();
 }
 o("#zoom-in").addEventListener("click", () => St(6));
@@ -547,8 +547,17 @@ function renderSavedBookingList(verified) {
   ht.replaceChildren(...active);
 }
 async function renderSavedBookings() {
-  const verified = A() && a ? await Y(a.id).then(() => true, () => false) : false;
+  const verified = A() && a ? await refreshServerSeats(a.id).then(() => true, () => false) : false;
   renderSavedBookingList(verified);
+  let notice = document.querySelector("#saved-offline-notice");
+  if (!notice) {
+    notice = d("p", "system-message");
+    notice.id = "saved-offline-notice";
+    notice.setAttribute("role", "status");
+    ht.before(notice);
+  }
+  notice.hidden = !A() || !a || verified;
+  if (!notice.hidden) systemMessage(notice, "warning", "Не удалось проверить актуальность приглашений", "Показаны сохранённые на устройстве данные. Проверьте подключение к интернету и откройте список снова.");
 }
 async function openSavedDialog(recover = false) {
   if (ct.open || lt.disabled) return;
@@ -610,12 +619,13 @@ _.addEventListener("submit", async event => {
       if (!response.ok || !result?.requestId) throw new Error(result?.error || "Не удалось запросить код.");
       if (!ct.open || version !== savedViewVersion) return;
       ct.close();
-      invitationEmail.openRecovery({ ...result, email }, bookings => {
+      invitationEmail.openRecovery({ ...result, email }, async bookings => {
         const merged = new Map(x.map(ticket => [ticket.id, ticket]));
         for (const ticket of bookings) merged.set(ticket.id, ticket);
         x = [...merged.values()].slice(0, 40);
         try { localStorage.setItem(rt, JSON.stringify(x)); } catch {}
-        renderSavedBookingList(false);
+        await renderSavedBookings();
+        if (!k.open) return;
         k.close();
         showSavedView("list", { focus: false });
         ct.showModal();

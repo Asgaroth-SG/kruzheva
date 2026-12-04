@@ -53,3 +53,9 @@
 .support-chat-trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 520px) { .support-chat { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); } .support-chat-toggle { width: 52px; justify-content: center; padding: 0; } .support-chat-toggle span { display: none; } .support-chat-panel { bottom: 64px; max-height: calc(100dvh - 86px); } }
 @media (prefers-reduced-motion: reduce) { .support-chat-options button, .support-chat-write { transition: none; } }
+
+.support-chat [hidden] { display:none !important; }
+.support-chat:has(.support-chat-panel:not([hidden])) .support-chat-toggle { visibility:hidden; }
+.support-chat-success { overflow-wrap:anywhere; margin-block:12px; }
+.support-chat-form textarea::placeholder { font-weight:400; }
+.support-chat-options .support-chat-answer { margin:0 0 4px; }
