@@ -221,7 +221,7 @@ R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.
   const overhead = at ? 94 + columns * 4 : 137;
   const fittedSeat = Math.max(bt, Math.min(25, Math.floor((nt.clientWidth - overhead) / columns)));
   const choosingOnPhone = wt.matches && Boolean(z);
-  const seatSize = j === "auto" ? (choosingOnPhone ? 52 : fittedSeat) : Math.max(choosingOnPhone ? 52 : bt, j);
+  const seatSize = j === "auto" ? (choosingOnPhone ? Math.max(26, Math.min(32, Math.floor(nt.clientWidth / 10))) : fittedSeat) : Math.max(choosingOnPhone ? 24 : bt, j);
   R.style.setProperty("--seat", seatSize + "px");
   R.classList.toggle("overview-plan", !z);
   R.style.zoom = "";
@@ -231,7 +231,7 @@ R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.
 }
 function St(delta) {
   const seatSize = Number.parseFloat(R.style.getPropertyValue("--seat"));
-  j = Math.min(76, Math.max(wt.matches && z ? 52 : bt, seatSize + delta));
+  j = Math.min(76, Math.max(wt.matches && z ? 24 : bt, seatSize + delta));
   q();
 }
 o("#zoom-in").addEventListener("click", () => St(6));

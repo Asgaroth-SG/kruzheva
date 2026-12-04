@@ -10,9 +10,9 @@
   <script type="module" crossorigin src="./assets/modulepreload-polyfill-B5Qt9EMX.js"></script>
   <script type="module" crossorigin src="./assets/ui-CaFGTS1W.js"></script>
   <script type="module" crossorigin src="./assets/demo-events-flow-v3.js"></script>
-  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=recovery-code"></script>
+  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=mobile-responsive-3"></script>
   <link rel="modulepreload" crossorigin href="./assets/demo-hall-flow-v3.js?v=event-loading">
-  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=recovery-code">
+  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=mobile-responsive-3">
   <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
   <link rel="stylesheet" crossorigin href="./assets/600-DlkEpjBe.css">
   <link rel="stylesheet" crossorigin href="./assets/latin-400-CZaoA-K1.css">
@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="./assets/interface.css?v=1">
 <link rel="stylesheet" href="./assets/invitation-flow-ui.css?v=finished-notice">
 <link rel="stylesheet" href="./assets/public-skeleton.css?v=1">
+  <link rel="stylesheet" href="./assets/mobile-responsive.css?v=3">
 </head>
 <body class="booking-page">
 <a class="skip-link" href="#content">К содержанию</a>
@@ -94,7 +95,7 @@
         <p class="map-hint">Прокрутите схему, чтобы увидеть другие места.</p>
       </div>
       <aside class="cart glass" id="cart" aria-label="Выбранные места">
-        <div class="cart-header flex items-center justify-between"><h3><i data-icon="ticket"></i> Ваши места</h3><span id="cart-count" aria-live="polite">Выбрано 0 из 4 мест</span></div>
+        <div class="cart-header flex items-center justify-between"><h3><i data-icon="ticket"></i> Ваши места</h3><span id="cart-count" aria-live="polite">Выбрано 0 из 4 мест</span><button id="mobile-cart-toggle" type="button" aria-expanded="false" aria-controls="seat-list" aria-label="Показать выбранные места">⌃</button></div>
         <p id="empty-cart">Нажмите на свободное кресло на схеме.</p>
         <ul id="seat-list"></ul>
         <div class="cart-total flex items-center justify-between"><span>Вход по приглашениям</span><strong>Бесплатно</strong></div>
@@ -114,7 +115,7 @@
 <div id="seat-tip" class="seat-tip glass" role="tooltip" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <dialog class="booking-dialog glass" id="booking-dialog" aria-labelledby="dialog-title">
-  <button class="close-dialog icon-button" type="button" aria-label="Закрыть окно"><i data-icon="close"></i></button>
+  <div class="mobile-dialog-toolbar"><button class="close-dialog icon-button" type="button" aria-label="Закрыть окно"><i data-icon="close"></i></button></div><div class="mobile-dialog-content">
   <div id="booking-form-view">
     <header class="booking-step-header">
       <span class="eyebrow"><i data-icon="ticket"></i> Электронное приглашение</span>
@@ -184,7 +185,7 @@
       <p id="ticket-email-verification-status" role="status" tabindex="-1" hidden></p>
     </section>
   </div>
-</dialog>
+</div></dialog>
 <dialog class="booking-dialog seat-hold-expired glass system-dialog" id="seat-hold-expired" data-system-kind="warning" aria-labelledby="seat-hold-expired-title" aria-describedby="seat-hold-expired-copy">
   <span class="system-message-icon" aria-hidden="true">!</span>
   <h2 id="seat-hold-expired-title">Время выбора истекло</h2>
@@ -238,5 +239,28 @@
 <div class="hall-legend-tip" id="legend-held" role="tooltip" hidden>Другой зритель оформляет приглашение. Место может освободиться.</div>
 <div class="hall-legend-tip" id="legend-chosen" role="tooltip" hidden>Вы выбрали это место. Нажмите на него ещё раз, чтобы отменить выбор.</div>
 <script type="module" src="./assets/hall-legend.js?v=1"></script>
+<script>
+(() => {
+ const cart = document.getElementById('cart'), toggle = document.getElementById('mobile-cart-toggle');
+ if (!cart || !toggle) return;
+ const mobile = matchMedia('(max-width: 760px)');
+ const measure = () => {
+  const active = mobile.matches && cart.classList.contains('mobile-cart');
+  document.body.style.setProperty('--mobile-cart-height', active ? cart.getBoundingClientRect().height + 'px' : '0px');
+  if (!active && cart.classList.contains('cart-expanded')) { cart.classList.remove('cart-expanded'); toggle.setAttribute('aria-expanded','false'); toggle.setAttribute('aria-label','Показать выбранные места'); toggle.textContent='⌃'; }
+ };
+ toggle.addEventListener('click', () => {
+  const expanded = cart.classList.toggle('cart-expanded');
+  toggle.setAttribute('aria-expanded', String(expanded));
+  toggle.setAttribute('aria-label', expanded ? 'Свернуть выбранные места' : 'Показать выбранные места');
+  toggle.textContent = expanded ? '⌄' : '⌃';
+  measure();
+ });
+ if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(cart);
+ new MutationObserver(measure).observe(cart,{attributes:true,attributeFilter:['class']});
+ window.addEventListener('resize',measure);
+ measure();
+})();
+</script>
 </body>
 </html>
