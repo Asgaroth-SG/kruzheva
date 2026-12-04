@@ -1,0 +1,41 @@
+# Конфиденциальные настройки
+.env
+.env.*
+!.env.example
+
+# Рабочие данные
+/data/
+
+# Базы данных
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Ключи и сертификаты
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Зависимости
+node_modules/
+
+# Журналы и резервные копии
+*.log
+*.bak
+*.backup
+*.tar.gz
+*.zip
+
+# Посторонние файлы
+/connectionTimeout:
+/greetingTimeout:
+/process.exitCode
+/socketTimeout:
+
+# Системные файлы
+.DS_Store
+Thumbs.db

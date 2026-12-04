@@ -1,0 +1,189 @@
+.system-message,
+.system-dialog,
+.system-state {
+  --system-surface: #edeaf7;
+  --system-line: #d7d0e7;
+  --system-ink: #403563;
+  --system-mark: #dfd6ed;
+}
+.system-message[data-system-kind="success"],
+.system-state[data-system-kind="success"] {
+  --system-surface: #edf7ef;
+  --system-line: #c1ddcb;
+  --system-ink: #244e38;
+  --system-mark: #d4eadb;
+}
+.system-message[data-system-kind="warning"],
+.system-dialog[data-system-kind="warning"],
+.system-state[data-system-kind="warning"] {
+  --system-surface: #fff3da;
+  --system-line: #e8cb8b;
+  --system-ink: #623e16;
+  --system-mark: #f3deaa;
+}
+.system-message[data-system-kind="error"],
+.system-state[data-system-kind="error"] {
+  --system-surface: #f9ecef;
+  --system-line: #e9c6cd;
+  --system-ink: #762f40;
+  --system-mark: #f1d8df;
+}
+html[data-admin-theme="dark"] .admin :is(.system-message,.system-dialog,.system-state) {
+  --system-surface: #302b4b;
+  --system-line: #51466d;
+  --system-ink: #f0e5ff;
+  --system-mark: #504268;
+}
+html[data-admin-theme="dark"] .admin :is(.system-message,.system-state)[data-system-kind="success"] {
+  --system-surface: #223b33;
+  --system-line: #446958;
+  --system-ink: #d2f3df;
+  --system-mark: #385e4d;
+}
+html[data-admin-theme="dark"] .admin :is(.system-message,.system-dialog,.system-state)[data-system-kind="warning"] {
+  --system-surface: #3c3024;
+  --system-line: #725735;
+  --system-ink: #ffe4ab;
+  --system-mark: #62492d;
+}
+html[data-admin-theme="dark"] .admin :is(.system-message,.system-state)[data-system-kind="error"] {
+  --system-surface: #492939;
+  --system-line: #744656;
+  --system-ink: #ffdce3;
+  --system-mark: #6a3d50;
+}
+.system-message[data-system-kind],
+.admin .system-message[data-system-kind] {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  box-sizing: border-box;
+  padding: 11px 13px;
+  border: 1px solid var(--system-line);
+  border-radius: 10px;
+  background: var(--system-surface);
+  color: var(--system-ink);
+  font-size: .875rem;
+  font-weight: 400;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.system-message[data-system-kind][hidden],
+.system-message[data-system-kind]:empty,
+.admin .system-message[data-system-kind][hidden],
+.admin .system-message[data-system-kind]:empty { display: none; }
+.system-message-icon {
+  display: grid;
+  flex: 0 0 23px;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: var(--system-mark);
+  color: var(--system-ink);
+  font-weight: 800;
+}
+.system-message-content { min-width: 0; }
+.system-message-title,
+.system-message-description,
+.system-message-hint { display: block; }
+.system-message-title { font-size: .94rem; font-weight: 750; }
+.system-message-description,
+.system-message-hint { margin-top: 3px; }
+.system-message-hint { font-size: .83rem; }
+.system-message-title:only-child { padding-top: 1px; }
+.ticket-recovery-hint .system-message-title { white-space: normal; }
+.toast.system-message { pointer-events: none; }
+.toast.system-message:not(.visible) { visibility: hidden; }
+#ticket-recovery-section > #cancellation-request-accepted.system-message[hidden] { display: none; }
+.system-message.system-message-centered { flex-direction: column; align-items: center; }
+.system-message-centered .system-message-content { width: 100%; }
+.system-message-centered .system-message-title { text-align: center; }
+.system-message-header { display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 5px; }
+.system-dialog,
+.booking-dialog.system-dialog,
+.cancel-dialog.system-dialog {
+  border: 1px solid var(--system-line);
+  border-radius: 16px;
+  padding: clamp(16px, 5vw, 22px);
+}
+.system-dialog :is(h1,h2),
+.booking-dialog.system-dialog h2,
+.cancel-dialog.system-dialog h2 {
+  font: inherit;
+  font-size: clamp(1.2rem, 5vw, 1.45rem);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: normal;
+}
+.system-dialog > .system-message-icon { margin-bottom: 8px; }
+.seat-hold-expired.system-dialog > .system-message-icon { margin-inline: auto; }
+.system-dialog p { line-height: 1.45; }
+.system-dialog form { flex-wrap: wrap; }
+.system-message-content ul { margin-block: 4px 0; padding-inline-start: 18px; }
+.system-message-content a { color: inherit; text-decoration: underline; }
+.system-fallback { margin: 32px auto; width: min(100% - 24px, 620px); }
+.hero-copy.system-state { padding: 14px; border: 1px solid var(--system-line); border-radius: 10px; }
+.hero-copy.system-state :is(.missing-event-title,.missing-event-copy) { color: inherit; }
+.hero-copy.system-state .missing-event-title { font-size: clamp(1.35rem, 5vw, 1.65rem); line-height: 1.2; }
+.hero-copy.system-state .missing-event-copy { margin-top: 5px; }
+.system-state {
+  border-color: var(--system-line);
+  background: var(--system-surface);
+  color: var(--system-ink);
+}
+
+.event-status-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  text-align: left;
+  gap: 9px;
+  width: min(100%, 400px);
+  padding: clamp(11px, 2.4vw, 16px);
+  margin-block-start: 10px;
+  background: #171d3aeb;
+  border: 1px solid #e5c47b70;
+  border-radius: 12px;
+  color: #fff3da;
+}
+.event-status-card:not([hidden]) + .gold-button { margin-top: 12px; }
+.event-status-card-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #f0cd82;
+  background: #e5c47b1a;
+}
+.event-status-card h2 {
+  font: 600 clamp(1.4rem, 3vw, 1.75rem)/1.1 var(--serif, Georgia, serif);
+  color: #f0cd82;
+  margin: 0 0 4px;
+}
+.event-status-card p { font-size: .88rem; line-height: 1.45; margin: 0; }
+.event-status-card .event-status-card-date { font-weight: 750; margin-bottom: 3px; }
+
+.hall-page-content { min-block-size: min(62vh, 32rem); }
+.hall-page-loading { padding-block: clamp(28px, 7vh, 70px); }
+.hall-page-loading .system-message { width: min(100%, 38rem); margin-inline: auto; }
+.hall-page-content[data-event-pending] > :is(#hall, #demo-event-summary) { display: none; }
+[data-event-pending] :is(.hero-copy, .event-facts, .contact-hero-copy, .contact-help) { visibility: hidden; }
+[data-event-pending] :is(.hero-layout, .contact-hero-inner) { position: relative; }
+.event-hero-loading {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 50%;
+  inset-inline-start: 0;
+  width: min(100%, 24rem);
+  transform: translateY(-50%);
+}
+
+@media (max-width: 520px) {
+  .event-status-card { row-gap: 3px; align-items: center; }
+  .event-status-card > div { display: contents; }
+  .event-status-card h2 { margin: 0; }
+  .event-status-card .event-status-card-date { grid-column: 2; margin-bottom: 0; }
+  .event-status-card p:last-child { grid-column: 1 / -1; text-wrap: pretty; }
+}

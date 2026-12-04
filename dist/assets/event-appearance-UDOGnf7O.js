@@ -1,0 +1,1 @@
+function s(t){const c=t.slice(1).match(/../g).map(n=>parseInt(n,16)/255),[e,f,r]=c.map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return e*.2126+f*.7152+r*.0722<=.18?"#ffffff":"#11152a"}export{s as c};

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e122b">
+<meta name="description" content="Электронное приглашение на концерт ансамбля танца «Кружева».">
+<title>Приглашение — Кружева</title>
+<link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
+  <script type="module" crossorigin src="./assets/invitation-flow-v3.js?v=event-status"></script>
+  <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
+  <link rel="modulepreload" crossorigin href="./assets/browser-BeMEBtOm.js">
+  <link rel="modulepreload" crossorigin href="./assets/demo-events-flow-v3.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
+  <link rel="stylesheet" crossorigin href="./assets/600-DlkEpjBe.css">
+  <link rel="stylesheet" crossorigin href="./assets/latin-400-CZaoA-K1.css">
+  <link rel="stylesheet" crossorigin href="./assets/style-flow-v3.css?v=ticket-png">
+<link rel="stylesheet" href="./assets/support-chat.css?v=4">
+<link rel="stylesheet" href="./assets/system-messages.css?v=1">
+<link rel="stylesheet" href="./assets/interface.css?v=1">
+</head>
+<body class="concert-invitation-page">
+<a class="skip-link" href="#content">К содержанию</a>
+<header class="page-header"><nav class="shell nav flex items-center justify-between" aria-label="Главная навигация"><a class="brand inline-flex" href="./"><img src="./assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева, ансамбль танца"></a><div class="nav-links"><a href="./">На главную</a></div></nav></header>
+<main class="invitation-page shell" id="content" tabindex="-1">
+  <p id="invitation-status" class="system-message" data-system-kind="info" role="status">
+    <span class="system-message-icon" aria-hidden="true">i</span>
+    <span class="system-message-content"><strong class="system-message-title">Открываем приглашение</strong><span class="system-message-description">Подождите немного.</span></span>
+  </p>
+  <section id="invitation-content" hidden>
+    <p id="invitation-concert-status" class="system-message" role="status" hidden></p>
+    <article class="concert-invitation" id="invitation-ticket" aria-labelledby="invitation-title">
+      <div class="concert-invitation-details">
+        <p class="concert-invitation-caption">Электронное приглашение</p>
+        <h1 id="invitation-title"></h1>
+        <p id="invitation-event"></p>
+        <p id="invitation-guest"></p>
+        <ul id="invitation-seats"></ul>
+      </div>
+      <div class="concert-invitation-qr">
+        <div class="invitation-qr-frame">
+          <canvas id="invitation-qr" role="img" aria-label="QR-код приглашения"></canvas>
+        </div>
+        <p id="invitation-code"></p>
+        <p>Покажите код на входе</p>
+      </div>
+    </article>
+    <div class="concert-invitation-actions">
+      <button class="gold-button" id="invitation-save" type="button">Скачать приглашение</button>
+      <p>Приглашение также доступно в разделе «Мои приглашения» на этом устройстве.</p>
+    </div>
+    <p id="invitation-save-status" role="status"></p>
+  </section>
+  <p id="invitation-error" role="alert" hidden></p>
+</main>
+<script type="module" src="./assets/support-chat.js?v=checkout-faq"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+.venue-preview-card .layout-preview {
+  background: #f5f2fb;
+  border-color: #dcd5ec;
+}
+
+.venue-preview-card .layout-diagram {
+  padding: 12px 10px 15px;
+}
+
+.venue-preview-card .layout-stage {
+  margin-bottom: 12px;
+}
+
+.venue-preview-card .layout-map-row {
+  gap: 7px;
+  margin-bottom: 5px;
+  min-height: 10px;
+}
+
+.venue-preview-card .layout-map-label {
+  color: #393350;
+  font-weight: 750;
+}
+
+.venue-preview-card .layout-map-seats {
+  background-image: radial-gradient(circle, #665197 43%, transparent 49%);
+}
+
+.venue-preview-note {
+  margin-top: 8px;
+  color: #59536c;
+  font-size: .78rem;
+  line-height: 1.4;
+}

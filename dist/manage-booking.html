@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Управление приглашениями — Кружева</title>
+  <link rel="icon" href="./assets/ornament-DVyfcERz.svg">
+  <link rel="stylesheet" href="./assets/index-DOgCy9oc.css">
+  <link rel="stylesheet" href="./assets/600-DlkEpjBe.css">
+  <link rel="stylesheet" href="./assets/style-flow-v3.css?v=gold-actions">
+  <link rel="stylesheet" href="./assets/manage-booking.css?v=5">
+  <script type="module" src="./assets/manage-booking.js?v=event-status"></script>
+<link rel="stylesheet" href="./assets/system-messages.css?v=1">
+<link rel="stylesheet" href="./assets/interface.css?v=1">
+<link rel="stylesheet" href="./assets/invitation-flow-ui.css?v=1">
+</head>
+<body class="manage-booking-page">
+  <main class="manage-booking-card" aria-labelledby="manage-heading">
+    <header class="manage-header">
+      <span class="eyebrow">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use id="manage-step-icon" href="./assets/invitation-flow-icons.svg#ticket"></use></svg>
+        Электронное приглашение
+      </span>
+      <h1 id="manage-heading" tabindex="-1">Управление приглашениями</h1>
+      <p id="manage-event" class="manage-booking-event" hidden></p>
+      <p id="manage-concert-status" class="system-message" role="status" hidden></p>
+    </header>
+    <p id="manage-status" role="status">Загружаем приглашения…</p>
+    <form id="manage-seats" hidden>
+      <p class="manage-note">Отметьте места, на которые хотите отменить приглашения.</p>
+      <div id="manage-places"></div>
+      <p id="manage-count" class="manage-count" role="status"></p>
+      <button class="manage-primary" id="manage-next" type="submit" disabled>Продолжить</button>
+    </form>
+    <section id="manage-confirm" aria-labelledby="manage-heading" hidden>
+      <div class="manage-summary">
+        <h2 id="manage-selected-count"></h2>
+        <ul class="manage-seat-list" id="manage-selected" aria-labelledby="manage-selected-count"></ul>
+      </div>
+      <p class="system-message" data-system-kind="warning">
+        <span class="system-message-icon" aria-hidden="true">!</span>
+        <span class="system-message-content">
+          <strong class="system-message-title">Приглашения перестанут действовать</strong>
+          <span class="system-message-description">Эти места освободятся для других зрителей.</span>
+        </span>
+      </p>
+      <p id="manage-error" role="alert" hidden></p>
+      <div class="manage-actions">
+        <button class="manage-keep" id="manage-keep" type="button">Изменить выбор</button>
+        <button class="manage-danger" id="manage-accept" type="button">Подтвердить отмену</button>
+      </div>
+    </section>
+    <section id="manage-result" aria-labelledby="manage-heading" hidden>
+      <div class="system-message" id="manage-result-message" data-system-kind="success">
+        <span class="system-message-icon" id="manage-result-icon" aria-hidden="true">✓</span>
+        <div class="system-message-content">
+          <p id="manage-freed-note" class="system-message-title"></p>
+          <ul class="manage-seat-list" id="manage-freed" aria-labelledby="manage-freed-note" hidden></ul>
+        </div>
+      </div>
+      <div class="manage-summary" id="manage-remaining-panel" hidden>
+        <h2 id="manage-remaining-note">Действующие приглашения</h2>
+        <ul class="manage-seat-list" id="manage-remaining" aria-labelledby="manage-remaining-note"></ul>
+      </div>
+      <div class="manage-actions manage-result-actions">
+        <a class="manage-primary" id="manage-back" href="./hall.html">Вернуться к схеме зала</a>
+        <button class="manage-keep" id="manage-more" type="button" hidden>Отменить другие приглашения</button>
+      </div>
+    </section>
+    <a class="manage-return" id="manage-recovery" href="./hall.html#recover-ticket" hidden>Запросить письмо ещё раз</a>
+  </main>
+</body>
+</html>

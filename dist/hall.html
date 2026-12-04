@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e122b">
+<meta name="description" content="Схема партера и амфитеатра ЦКК «Патриот». Выберите места и скачайте электронное приглашение.">
+<title>Схема зала — Кружева</title>
+<link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
+  <script type="module" crossorigin src="./assets/modulepreload-polyfill-B5Qt9EMX.js"></script>
+  <script type="module" crossorigin src="./assets/ui-CaFGTS1W.js"></script>
+  <script type="module" crossorigin src="./assets/demo-events-flow-v3.js"></script>
+  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=recovery-code"></script>
+  <link rel="modulepreload" crossorigin href="./assets/demo-hall-flow-v3.js?v=event-loading">
+  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=recovery-code">
+  <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
+  <link rel="stylesheet" crossorigin href="./assets/600-DlkEpjBe.css">
+  <link rel="stylesheet" crossorigin href="./assets/latin-400-CZaoA-K1.css">
+  <link rel="stylesheet" crossorigin href="./assets/style-flow-v3.css?v=seat-labels">
+<link rel="stylesheet" href="./assets/support-chat.css?v=4">
+<link rel="stylesheet" href="./assets/seat-hold.css?v=4">
+<link rel="stylesheet" href="./assets/hall-legend.css?v=1">
+<link rel="stylesheet" href="./assets/manage-booking.css?v=1">
+<link rel="stylesheet" href="./assets/saved-tickets.css?v=12">
+<link rel="stylesheet" href="./assets/system-messages.css?v=event-loading">
+<link rel="stylesheet" href="./assets/interface.css?v=1">
+<link rel="stylesheet" href="./assets/invitation-flow-ui.css?v=finished-notice">
+<link rel="stylesheet" href="./assets/public-skeleton.css?v=1">
+</head>
+<body class="booking-page">
+<a class="skip-link" href="#content">К содержанию</a>
+<header class="page-header">
+  <nav class="shell nav flex items-center justify-between" aria-label="Главная навигация">
+    <a class="brand inline-flex items-center gap-2.5" href="./"><img src="./assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева, ансамбль танца"></a>
+    <div class="nav-links flex items-center"><a href="./">Главная</a><a href="./hall.html" aria-current="page">Схема зала</a><a id="hall-contact-link" href="./contacts.html">Контакты</a></div>
+    <a class="phone inline-flex items-center gap-2" hidden><i data-icon="phone"></i><span></span></a>
+  </nav>
+</header>
+<main id="content" class="hall-page-content" tabindex="-1" data-event-pending>
+  <div class="shell hall-page-loading public-skeleton skeleton-hall" id="event-page-loading" role="status" aria-label="Загрузка сведений о зале">
+    <div class="skeleton-hall-heading" aria-hidden="true">
+      <span class="skeleton-line skeleton-eyebrow"></span>
+      <span class="skeleton-line skeleton-heading"></span>
+      <span class="skeleton-line skeleton-description"></span>
+    </div>
+    <div class="skeleton-hall-surface skeleton-line" aria-hidden="true"></div>
+  </div>
+  <div class="shell demo-event-summary" id="demo-event-summary" hidden>
+    <a id="demo-event-back" href="./event.html">К странице события</a>
+    <h2 id="demo-event-title"></h2>
+    <p id="demo-event-meta"></p>
+  </div>
+  <section class="hall" id="hall" aria-labelledby="hall-title" hidden><div class="shell">
+    <div id="hall-heading" class="section-heading reveal"><span class="eyebrow"><i data-icon="spark"></i> Схема зала</span><h1 id="hall-title" tabindex="-1">Выберите места</h1><p>Четыре приглашения на одного зрителя.</p></div>
+    <div id="booking-unavailable" class="system-message" data-system-kind="warning" hidden>
+      <span class="system-message-icon" aria-hidden="true">!</span>
+      <div class="system-message-content">
+        <strong class="system-message-title" id="booking-unavailable-title">Оформление приглашений временно недоступно</strong>
+        <span class="system-message-description">Сейчас мы не можем отправить код подтверждения на почту. Попробуйте позже.</span>
+        <a id="booking-unavailable-contact" href="./contacts.html">Контакты организатора</a>
+      </div>
+    </div>
+    <div id="booking-closed" class="system-message" data-system-kind="warning" tabindex="-1" hidden>
+      <span class="system-message-icon" aria-hidden="true"><i data-icon="calendar"></i></span>
+      <div class="system-message-content">
+        <strong class="system-message-title" id="booking-closed-title">Оформление приглашений завершено</strong>
+        <span class="system-message-description" id="booking-closed-date" hidden></span>
+        <span class="system-message-description" id="booking-closed-description">Здесь можно посмотреть схему зала и открыть ранее полученные приглашения.</span>
+        <button class="quiet-button" id="booking-closed-tickets" type="button" disabled>Мои приглашения</button>
+      </div>
+    </div>
+    <div class="booking-grid grid reveal">
+      <div class="map-card">
+        <div class="map-header"><h3>ЦКК «Патриот»</h3><p>Концертный зал</p></div>
+        <div class="legend flex flex-wrap" id="hall-legend" role="group" aria-label="Статусы мест">
+          <button type="button" aria-describedby="legend-free"><i class="seat-key" aria-hidden="true"></i> Свободные места</button>
+          <button type="button" aria-describedby="legend-occupied"><i class="seat-key occupied" aria-hidden="true"></i> Занятые места</button>
+          <button type="button" aria-describedby="legend-blocked"><i class="seat-key blocked" aria-hidden="true"></i> Недоступные места</button>
+          <button type="button" id="held-seat-legend" aria-describedby="legend-held" hidden><i class="seat-key seat-on-hold" aria-hidden="true"></i> Временно занято</button>
+          <button type="button" aria-describedby="legend-chosen"><i class="seat-key chosen" aria-hidden="true"></i> Ваш выбор</button>
+        </div>
+        <div class="map-controls">
+          <div class="map-view-controls">
+            <button class="quiet-button" id="hall-overview" type="button" aria-pressed="false">Обзор всего зала</button>
+            <div id="sector-filter" class="sector-filter" aria-label="Секторы зала" hidden></div>
+          </div>
+          <div class="zoom" role="group" aria-label="Масштаб схемы">
+            <button type="button" id="zoom-out" aria-label="Уменьшить схему">−</button>
+            <button type="button" id="zoom-fit" aria-label="Вписать схему">↺</button>
+            <button type="button" id="zoom-in" aria-label="Увеличить схему">+</button>
+          </div>
+        </div>
+        <div class="map-scroll" id="map-scroll" aria-label="Схема мест, прокручивается по горизонтали"><div class="seat-plan" id="seat-plan"><div class="stage">Сцена</div><div id="sections"></div></div></div>
+        <p class="map-hint">Прокрутите схему, чтобы увидеть другие места.</p>
+      </div>
+      <aside class="cart glass" id="cart" aria-label="Выбранные места">
+        <div class="cart-header flex items-center justify-between"><h3><i data-icon="ticket"></i> Ваши места</h3><span id="cart-count" aria-live="polite">Выбрано 0 из 4 мест</span></div>
+        <p id="empty-cart">Нажмите на свободное кресло на схеме.</p>
+        <ul id="seat-list"></ul>
+        <div class="cart-total flex items-center justify-between"><span>Вход по приглашениям</span><strong>Бесплатно</strong></div>
+        <div class="cart-actions">
+          <button class="gold-button checkout" id="checkout" type="button" disabled>Получить приглашение</button>
+          <button class="quiet-button saved-tickets-button" id="open-saved-tickets" type="button" disabled>Мои приглашения</button>
+        </div>
+      </aside>
+    </div>
+  </div></section>
+</main>
+<footer id="contacts"><div class="shell footer-grid">
+  <div><a class="brand inline-flex" href="./"><img src="./assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева, ансамбль танца"></a><p>Губернаторская детская школа искусств<br>Народный коллектив ансамбля танца «Кружева»</p></div>
+  <div><h2>Площадка</h2><p id="hall-footer-venue">Концертный зал ЦКК «Патриот»</p></div>
+  <div><h2>Контакты</h2><div class="footer-contact-links"><a id="hall-phone" hidden></a><a id="hall-ensemble-vk" href="https://vk.ru/kruzheva73" target="_blank" rel="noopener noreferrer">Группа ансамбля ВКонтакте</a><a id="hall-venue-vk" href="https://vk.com/club170417952" target="_blank" rel="noopener noreferrer">Группа площадки ВКонтакте</a></div></div>
+</div><div class="shell footer-note">Демо-сайт оформления приглашений</div></footer>
+<div id="seat-tip" class="seat-tip glass" role="tooltip" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog class="booking-dialog glass" id="booking-dialog" aria-labelledby="dialog-title">
+  <button class="close-dialog icon-button" type="button" aria-label="Закрыть окно"><i data-icon="close"></i></button>
+  <div id="booking-form-view">
+    <header class="booking-step-header">
+      <span class="eyebrow"><i data-icon="ticket"></i> Электронное приглашение</span>
+      <h2 id="dialog-title">Оформление приглашений</h2>
+    </header>
+    <p id="form-seats"></p>
+    <form id="guest-form" method="post">
+      <label for="guest-last-name">Фамилия</label><input id="guest-last-name" name="lastName" autocomplete="family-name" maxlength="50" placeholder="Фамилия" required>
+      <label for="guest-first-name">Имя</label><input id="guest-first-name" name="firstName" autocomplete="given-name" maxlength="50" placeholder="Имя" required>
+      <label for="guest-middle-name">Отчество (необязательно)</label><input id="guest-middle-name" name="middleName" autocomplete="additional-name" maxlength="50" placeholder="Отчество">
+      <label for="guest-phone">Номер телефона</label><input id="guest-phone" name="phone" type="tel" autocomplete="tel" maxlength="35" placeholder="+7 (___) ___-__-__" required>
+      <label for="guest-email">Адрес почты</label><input id="guest-email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="Адрес почты" required>
+      <div class="bot-trap" aria-hidden="true"><label for="guest-website">Сайт</label><input id="guest-website" name="website" tabindex="-1" autocomplete="off"></div>
+      <label class="consent-field"><input id="guest-consent" name="consent" type="checkbox" required><span>Согласен(на) на обработку персональных данных для оформления приглашения. <a href="./privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a></span></label>
+      <p class="form-note">Демо-приглашение сформируется в вашем браузере.</p>
+      <p id="booking-error" role="alert"></p>
+      <button class="gold-button checkout" type="submit" disabled>Оформить приглашения</button>
+    </form>
+  </div>
+  <div id="ticket-view" hidden>
+    <div id="ticket-seat-view">
+      <header class="booking-step-header">
+        <span class="eyebrow" id="ticket-view-kicker"><i data-icon="check"></i> Электронные приглашения</span>
+        <h2 id="ticket-heading" tabindex="-1">Ваши приглашения оформлены</h2>
+      </header>
+      <ul class="seat-invitation-list" id="seat-invitation-list"></ul>
+      <p class="ticket-recovery-hint" id="ticket-mail-status" role="status"></p>
+      <div class="ticket-seat-actions">
+        <button class="gold-button" id="ticket-download-pdf" type="button">Скачать приглашение</button>
+        <a class="gold-button" id="ticket-pdf-ready" hidden>Скачать приглашение</a>
+        <button class="quiet-button" id="ticket-open-email" type="button" hidden>Получить на почту</button>
+      </div>
+      <p id="ticket-save-error" role="alert" hidden></p>
+    </div>
+    <section id="ticket-email-verification" class="ticket-email-verification" aria-labelledby="ticket-email-heading" hidden>
+      <header class="booking-step-header">
+        <span class="eyebrow" id="ticket-email-kicker">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use id="ticket-email-icon" href="./assets/invitation-flow-icons.svg?v=2#mail"></use></svg>
+          <span id="ticket-email-kicker-text">Электронная почта</span>
+        </span>
+        <h2 id="ticket-email-heading" tabindex="-1">Получить приглашение на почту</h2>
+      </header>
+      <div id="ticket-checkout-summary" hidden>
+        <p id="ticket-checkout-places"></p>
+        <p>Места удерживаются ещё <strong id="ticket-checkout-time" role="timer"></strong></p>
+      </div>
+      <form id="ticket-email-address-form" method="post">
+        <label for="ticket-verification-email">Электронная почта</label>
+        <input id="ticket-verification-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <button class="gold-button" type="submit">Отправить код</button>
+      </form>
+      <form id="ticket-email-code-form" method="post" hidden>
+        <div class="ticket-email-recipient">
+          <p>Код отправлен на <strong id="ticket-code-recipient"></strong></p>
+          <button class="ticket-email-action" id="ticket-edit-email" type="button" aria-label="Изменить адрес электронной почты">Изменить</button>
+        </div>
+        <input id="ticket-verification-code" name="code" aria-label="Код из письма" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Шесть цифр" required>
+        <button class="gold-button" type="submit">Подтвердить почту</button>
+        <div class="ticket-email-resend" id="ticket-email-resend">
+          <div class="ticket-email-countdown" role="timer">
+            <span>Новый код можно запросить через</span>
+            <strong id="ticket-email-countdown-value">0:00</strong>
+          </div>
+          <button class="ticket-email-action" id="ticket-resend-code" type="button">Отправить новый код</button>
+        </div>
+      </form>
+      <p id="ticket-email-verification-status" role="status" tabindex="-1" hidden></p>
+    </section>
+  </div>
+</dialog>
+<dialog class="booking-dialog seat-hold-expired glass system-dialog" id="seat-hold-expired" data-system-kind="warning" aria-labelledby="seat-hold-expired-title" aria-describedby="seat-hold-expired-copy">
+  <span class="system-message-icon" aria-hidden="true">!</span>
+  <h2 id="seat-hold-expired-title">Время выбора истекло</h2>
+  <p id="seat-hold-expired-copy">Выберите места заново.</p>
+  <form method="dialog"><button class="gold-button" autofocus>Вернуться к схеме</button></form>
+</dialog>
+<dialog class="booking-dialog saved-tickets-dialog glass" id="saved-tickets-dialog" aria-labelledby="saved-tickets-title">
+  <header class="booking-step-header saved-tickets-header">
+    <span class="eyebrow">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use id="saved-tickets-icon" href="./assets/invitation-flow-icons.svg#ticket"></use></svg>
+      <span id="saved-tickets-scope">На этом устройстве</span>
+    </span>
+    <h2 id="saved-tickets-title" tabindex="-1">Мои приглашения</h2>
+    <button class="close-saved-tickets icon-button" type="button" aria-label="Закрыть окно"><i data-icon="close"></i></button>
+  </header>
+  <div class="saved-tickets-body">
+    <p id="saved-tickets-empty" hidden>Здесь пока нет приглашений.<span id="saved-tickets-empty-recovery" hidden> Если вы уже оформляли их, введите адрес почты, который указали при оформлении.</span></p>
+    <p id="saved-tickets-empty-help" hidden>Вы можете выбрать свободные места на схеме зала.</p>
+    <section id="saved-active-section" aria-label="Сохранённые приглашения" hidden>
+      <div id="saved-tickets-list" class="saved-tickets-list"></div>
+      <button class="saved-tickets-search" id="open-ticket-recovery" type="button" hidden>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/invitation-flow-icons.svg#search"></use></svg>
+        <span>Найти приглашения по почте</span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+    </section>
+    <section id="saved-cancellation-verification" class="saved-cancellation-verification" aria-labelledby="saved-tickets-title" hidden>
+      <div id="saved-cancellation-details" class="saved-ticket"></div>
+      <p>Чтобы отменить приглашение, подтвердите электронную почту.</p>
+      <button id="saved-cancellation-confirm-email" class="gold-button" type="button">Подтвердить почту</button>
+    </section>
+    <section id="ticket-recovery-section" aria-labelledby="saved-tickets-title" hidden>
+      <p id="ticket-recovery-copy">Введите адрес почты, который указали при оформлении.</p>
+      <form id="recover-ticket-form" method="post">
+        <label id="recover-email-label" for="recover-email">Адрес электронной почты</label><input id="recover-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <div class="bot-trap" aria-hidden="true"><label for="recover-website">Сайт</label><input id="recover-website" name="website" tabindex="-1" autocomplete="off"></div>
+        <p id="recover-ticket-error" role="alert"></p>
+        <p id="recover-ticket-status" role="status"></p>
+        <button class="gold-button" type="submit" disabled>Получить код</button>
+      </form>
+    </section>
+    <div id="saved-ticket-mail-result" role="status" hidden></div>
+  </div>
+</dialog>
+
+
+<script type="module" src="./assets/support-chat.js?v=checkout-faq"></script>
+<div class="hall-legend-tip" id="legend-free" role="tooltip" hidden>Можно выбрать это место.</div>
+<div class="hall-legend-tip" id="legend-occupied" role="tooltip" hidden>На это место уже оформлено приглашение.</div>
+<div class="hall-legend-tip" id="legend-blocked" role="tooltip" hidden>Это место нельзя выбрать.</div>
+<div class="hall-legend-tip" id="legend-held" role="tooltip" hidden>Другой зритель оформляет приглашение. Место может освободиться.</div>
+<div class="hall-legend-tip" id="legend-chosen" role="tooltip" hidden>Вы выбрали это место. Нажмите на него ещё раз, чтобы отменить выбор.</div>
+<script type="module" src="./assets/hall-legend.js?v=1"></script>
+</body>
+</html>

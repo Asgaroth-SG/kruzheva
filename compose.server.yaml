@@ -1,0 +1,35 @@
+services:
+  kruzheva-api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: kruzheva-api:local
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      PORT: "3000"
+      DB_PATH: /data/kruzheva.sqlite
+      SITE_ORIGIN: ${SITE_ORIGIN:?Set the public HTTPS origin in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set the administrator password in .env}
+      SMTP_ENABLED: ${SMTP_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
+      SMTP_TLS_SERVERNAME: ${SMTP_TLS_SERVERNAME:-}
+    volumes:
+      - ./data:/data
+    networks:
+      - caddy-network
+      - mail-network
+
+networks:
+  caddy-network:
+    external: true
+    name: ${CADDY_NETWORK:?Set the existing Caddy Docker network in .env}
+  mail-network:
+    external: true
+    name: mail_net

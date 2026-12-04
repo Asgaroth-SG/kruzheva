@@ -1,0 +1,72 @@
+.nav-links .nav-tickets {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.nav-links .nav-tickets[hidden] {
+  display: none;
+}
+
+.nav-tickets svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.hero-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.hero[data-layout="center"] .hero-actions { align-items: center; }
+.hero[data-layout="right"] .hero-actions { align-items: flex-end; }
+
+.hero-actions .hero-tickets-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  max-width: 100%;
+  margin: 0;
+  text-decoration: none;
+}
+
+.hero-tickets-link svg { flex: none; }
+.hero-tickets-link span { text-decoration: underline; }
+.hero-tickets-link:hover span { text-decoration-thickness: 2px; }
+
+.hero[data-booking-closed] .hero-tickets-link { display: none; }
+.hero-booking-status {
+  max-width: 100%;
+  margin-block-start: 10px;
+  padding: 6px 12px;
+  border: 1px solid #e5c47b70;
+  border-radius: 12px;
+  background: #171d3acc;
+  color: #fff3da;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+@media (max-width: 520px) {
+  .nav-links {
+    gap: clamp(7px, 2.8vw, 14px);
+  }
+
+  .nav-links .nav-tickets {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .nav-tickets span {
+    display: none;
+  }
+
+  .nav-tickets svg {
+    width: 21px;
+    height: 21px;
+  }
+}

@@ -1,0 +1,42 @@
+#hall-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: .22em;
+}
+
+#hall-legend button[hidden] { display: none; }
+#hall-legend button:focus-visible {
+  outline: 2px solid #634464;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.hall-legend-tip {
+  position: fixed;
+  z-index: 1001;
+  width: max-content;
+  max-width: min(250px, calc(100vw - 20px));
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #171d3a;
+  color: #fff;
+  box-shadow: 0 4px 14px #171d3a40;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.hall-legend-tip[hidden] { display: none; }
+
+@media (pointer: coarse) {
+  #hall-legend { row-gap: 4px; }
+  #hall-legend button { min-height: 32px; }
+}

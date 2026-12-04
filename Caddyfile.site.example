@@ -1,0 +1,12 @@
+# Add this site block to the Caddyfile of your existing Caddy container.
+# Replace the domain with your own and mount the built dist directory at /srv/kruzheva.
+test.asgaroth.ru {
+    handle /api/* {
+        reverse_proxy kruzheva-api:3000
+    }
+    handle {
+        root * /srv/kruzheva
+        try_files {path} {path}.html
+        file_server
+    }
+}

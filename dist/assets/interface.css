@@ -1,0 +1,265 @@
+:root {
+  --ui-control-height: 44px;
+  --ui-control-radius: 9px;
+  --ui-card-radius: 14px;
+  --ui-dialog-radius: 18px;
+  --ui-panel-padding: clamp(14px, 3vw, 18px);
+  --ui-dialog-padding: clamp(16px, 4vw, 26px);
+  --ui-gap: 8px;
+  --ui-focus: #694c8d;
+  --ui-primary: #f0d394;
+  --ui-primary-hover: #f6dfa8;
+  --ui-primary-border: #d6ad61;
+  --ui-primary-text: #241c24;
+  --ui-secondary: #fff;
+  --ui-secondary-hover: #f0edf7;
+  --ui-secondary-border: #d8d4e5;
+  --ui-secondary-text: #282c46;
+  --ui-danger: #fff6f7;
+  --ui-danger-hover: #f6e8ed;
+  --ui-danger-border: #cbaab2;
+  --ui-danger-text: #783846;
+  --ui-confirm-danger: #842f43;
+  --ui-confirm-danger-hover: #682134;
+}
+
+html[data-admin-theme="dark"] .admin {
+  --ui-focus: #dcc4ff;
+  --ui-secondary: #292f46;
+  --ui-secondary-hover: #383e5b;
+  --ui-secondary-border: #535b76;
+  --ui-secondary-text: #f0eff8;
+  --ui-danger: #452a39;
+  --ui-danger-hover: #5a3445;
+  --ui-danger-border: #865263;
+  --ui-danger-text: #ffc2ca;
+}
+
+.hero,
+.contact-hero,
+.admin-header,
+.support-chat-head,
+#admin-login {
+  --ui-focus: #d6a64a;
+}
+
+:is(.gold-button, .quiet-button, .manage-primary, .manage-keep, .manage-danger,
+    .support-chat-write, .support-chat-form button, .support-chat-options button,
+    .button):where(:not(.button-header)),
+#saved-tickets-dialog .saved-booking-cancel {
+  box-sizing: border-box;
+  min-height: var(--ui-control-height);
+  max-width: 100%;
+  border-radius: var(--ui-control-radius);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.hero .hero-cta { min-height: 54px; }
+
+.admin #cancel-dialog {
+  position: fixed;
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(16px, 5vw, 24px);
+  border: 1px solid #dcd7e8;
+  border-radius: var(--ui-dialog-radius);
+  background: #f8f7fd;
+  color: #24213b;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.admin #cancel-dialog .cancel-invitation-kicker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 42px 10px 0;
+  color: #805625;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.cancel-invitation-kicker svg { flex: none; width: 15px; height: 15px; }
+.admin #cancel-dialog h2 { margin-inline-end: 34px; }
+
+.cancel-invitation-close {
+  position: absolute;
+  inset: 9px 9px auto auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-control-radius);
+  background: transparent;
+  color: inherit;
+}
+
+.cancel-invitation-close svg { width: 19px; height: 19px; }
+.cancel-invitation-close:hover { background: var(--ui-secondary-hover); }
+.cancel-invitation-close:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+
+.cancel-invitation-summary {
+  margin-block: 12px;
+  padding: 11px 13px;
+  border: 1px solid #dcd7e8;
+  border-radius: var(--ui-control-radius);
+  background: #efedf7;
+  overflow-wrap: anywhere;
+}
+
+.cancel-invitation-summary ul { display: grid; gap: 3px; margin: 4px 0 0; font-size: .875rem; }
+.admin #cancel-dialog .button-danger { background: var(--ui-confirm-danger); border-color: var(--ui-confirm-danger); color: #fff; }
+.admin #cancel-dialog .button-danger:hover { background: var(--ui-confirm-danger-hover); }
+
+html[data-admin-theme="dark"] .admin #cancel-dialog {
+  background: #1b2135;
+  border-color: #49445d;
+  color: #f0eff8;
+}
+html[data-admin-theme="dark"] .admin #cancel-dialog .cancel-invitation-kicker { color: #f0d394; }
+html[data-admin-theme="dark"] .cancel-invitation-summary { background: #292f46; border-color: #49445d; }
+
+@media (max-width: 480px) {
+  .admin #cancel-invitation-form > button { width: 100%; }
+}
+
+:is(.gold-button, .admin .button-primary, .manage-primary, .support-chat-write,
+    .support-chat-form button) {
+  background: var(--ui-primary);
+  border-color: var(--ui-primary-border);
+  color: var(--ui-primary-text);
+}
+
+:is(.gold-button, .admin .button-primary, .manage-primary, .support-chat-write,
+    .support-chat-form button):not(:disabled):hover {
+  background: var(--ui-primary-hover);
+}
+
+.gold-button:not(:disabled):is(:hover, :active),
+.support-chat-write:hover {
+  transform: none;
+}
+
+/* Preserve the organizer's accent and use a contrasting label on custom event pages. */
+@supports (color: contrast-color(#000)) {
+  .hero[data-custom] .gold-button,
+  .hero[data-custom] .gold-button:not(:disabled):hover {
+    background: var(--design-accent, var(--ui-primary));
+    color: contrast-color(var(--design-accent, var(--ui-primary)));
+  }
+}
+
+@supports not (color: contrast-color(#000)) {
+  .hero[data-custom] .gold-button:not(:disabled):hover {
+    background: var(--design-accent, var(--ui-primary));
+  }
+}
+
+:is(.quiet-button, .admin .button-quiet, .manage-keep, .support-chat-options button) {
+  background: var(--ui-secondary);
+  border-color: var(--ui-secondary-border);
+  color: var(--ui-secondary-text);
+}
+
+:is(.quiet-button, .admin .button-quiet, .manage-keep, .support-chat-options button):not(:disabled):hover {
+  background: var(--ui-secondary-hover);
+}
+
+.admin .button-quiet,
+.admin .button-primary,
+.admin .button-danger {
+  white-space: normal;
+}
+
+:is(.admin .button-danger, #saved-tickets-dialog .saved-booking-cancel) {
+  background: var(--ui-danger);
+  border-color: var(--ui-danger-border);
+  color: var(--ui-danger-text);
+}
+
+:is(.admin .button-danger, #saved-tickets-dialog .saved-booking-cancel):not(:disabled):hover {
+  background: var(--ui-danger-hover);
+}
+
+:is(.manage-danger, .admin .cancel-dialog .button-danger) {
+  background: var(--ui-confirm-danger);
+  border-color: var(--ui-confirm-danger);
+  color: #fff;
+}
+
+:is(.manage-danger, .admin .cancel-dialog .button-danger):not(:disabled):hover {
+  background: var(--ui-confirm-danger-hover);
+}
+
+:is(.admin .admin-card, .booking-page .map-card, .booking-page .cart) {
+  border-radius: var(--ui-card-radius);
+  padding: var(--ui-panel-padding);
+}
+
+.admin .venue-preview-card { align-self: start; }
+
+:is(.booking-page .booking-dialog, .admin .cancel-dialog, .admin-login-card,
+    .manage-booking-card, .support-chat-panel) {
+  border-radius: var(--ui-dialog-radius);
+}
+
+.booking-page #booking-dialog { padding: var(--ui-dialog-padding); }
+
+#saved-tickets-dialog :is(.saved-tickets-header, .saved-tickets-body) {
+  padding-inline-start: var(--ui-dialog-padding);
+}
+
+#saved-tickets-dialog .saved-tickets-body { padding-inline-end: var(--ui-dialog-padding); }
+
+:is(#saved-tickets-dialog .saved-ticket, .venue-preview-card .layout-preview,
+    .admin .design-group, .manage-place, .manage-summary, .support-chat-answer,
+    .system-message[data-system-kind]) {
+  border-radius: var(--ui-control-radius);
+}
+
+:is(.manage-actions, #saved-tickets-dialog .saved-ticket-actions, .support-chat-options, .support-chat-actions) {
+  gap: var(--ui-gap);
+}
+
+:is(#guest-form, #recover-ticket-form) > input:not([type="checkbox"]),
+.admin .field :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea),
+.support-chat-form :is(input:not([type="checkbox"]), textarea) {
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--ui-control-radius);
+  font-size: 1rem;
+}
+
+:is(#guest-form, #recover-ticket-form) > input:not([type="checkbox"]),
+.admin .field :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select),
+.support-chat-form input:not([type="checkbox"]) {
+  min-height: var(--ui-control-height);
+}
+
+.admin .field .size-box input { min-height: 0; }
+.admin-password-control { border-radius: var(--ui-control-radius); }
+.admin-password-control:focus-within { outline-color: var(--ui-focus); }
+#admin-password-toggle { border-radius: 0 var(--ui-control-radius) var(--ui-control-radius) 0; }
+
+.venue-preview-card .layout-preview { margin-block: 12px 0; }
+.venue-preview-card .venue-preview-note:empty { display: none; }
+.venue-preview-card #venue-preview-link { margin-block-start: 10px; }
+
+:is(.gold-button, .quiet-button, .admin .button, .booking-dialog :is(button, a, summary),
+    .manage-booking-card :is(button, a), .support-chat :is(button, a, input, textarea),
+    .admin :is(.admin-tabs, .preview-toggle, .preview-device-toggle, .layout-sector-list) button,
+    .admin .field :is(input, select, textarea)):where(:not(#admin-password)):focus-visible,
+.booking-page :is(#guest-form, #recover-ticket-form) input:not([type="checkbox"]):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+#event-schedule .field-pair { row-gap: 5px; }
+#event-schedule .field-pair .field { grid-row: span 3; grid-template-rows: subgrid; }
+#event-schedule .field input { min-width: 0; }
+#event-schedule .event-duration { color: inherit; }
+#event-duration { margin-inline-start: .4em; font-variant-numeric: tabular-nums; }

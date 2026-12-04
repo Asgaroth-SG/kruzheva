@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#171b35">
+  <script>try{const choice=localStorage.getItem('kruzheva-admin-theme');document.documentElement.dataset.adminTheme=choice|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.adminTheme='light'}</script>
+  <title>Организатор — Кружева</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
+  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=event-schedule"></script>
+  <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
+  <link rel="modulepreload" crossorigin href="./assets/browser-BeMEBtOm.js">
+  <link rel="modulepreload" crossorigin href="./assets/ui-CaFGTS1W.js">
+  <link rel="modulepreload" crossorigin href="./assets/demo-events-flow-v3.js">
+  <link rel="modulepreload" crossorigin href="./assets/event-appearance-UDOGnf7O.js">
+  <link rel="stylesheet" crossorigin href="./assets/admin-D96hCvfK.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
+  <link rel="stylesheet" crossorigin href="./assets/latin-400-CZaoA-K1.css">
+  <link rel="stylesheet" href="./assets/venue-preview.css">
+  <link rel="stylesheet" href="./assets/admin-mobile-fixes.css">
+  <link rel="stylesheet" href="./assets/admin-login.css?v=4">
+<link rel="stylesheet" href="./assets/system-messages.css?v=1">
+<link rel="stylesheet" href="./assets/interface.css?v=event-schedule">
+</head>
+<body class="admin auth-pending">
+  <div id="admin-loading" role="status" aria-label="Загрузка кабинета">
+    <div class="admin-loading-emblem" aria-hidden="true"><span class="admin-loading-ring"></span><img src="./assets/ensemble-logo-BrhCCwR8.webp" alt=""></div>
+  </div>
+  <a class="skip-link" href="#admin-main">К содержанию</a>
+  <header class="admin-header"><div class="admin-shell admin-top">
+    <a class="admin-brand" href="./admin.html"><img src="./assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева"><span>Кабинет организатора</span></a>
+    <div class="admin-header-actions"><button type="button" class="button button-header theme-toggle" id="admin-theme-toggle" aria-label="Включить тёмную тему" title="Включить тёмную тему" aria-pressed="false"><svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5 8.5 8.5 0 1 0 20.5 14.4Z"/></svg><svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button><a class="button button-header" href="./" target="_blank" rel="noopener noreferrer">На сайт</a><button type="button" class="button button-header admin-logout-icon" id="admin-logout" aria-label="Выйти из кабинета" title="Выйти из кабинета" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4M8 12h10"/></svg></button></div>
+  </div></header>
+  <main class="admin-shell admin-main" id="admin-main">
+    <div class="admin-intro">
+      <div><h1>Управление концертами</h1><p>Настройте событие, площадку и оформление перед публикацией.</p></div>
+      <button type="button" class="button button-primary" id="new-event">＋ Создать событие</button>
+    </div>
+    <nav class="admin-tabs" aria-label="Разделы кабинета">
+      <button type="button" data-panel="overview" aria-pressed="true">Обзор</button>
+      <button type="button" data-panel="events" aria-pressed="false">События</button>
+      <button type="button" data-panel="venues" aria-pressed="false">Площадки</button>
+      <button type="button" data-panel="reservations" aria-pressed="false">Приглашения</button>
+    </nav>
+    <p class="demo-note">Демо. События, изображения и данные приглашений хранятся в этом браузере. Для проверки формы используйте вымышленные данные.</p>
+    <div class="backup-actions"><button type="button" class="button button-quiet" id="export-backup">Скачать резервную копию</button><label class="button button-quiet backup-import">Загрузить резервную копию<input id="import-backup" type="file" accept="application/json,.json"></label></div>
+    <div id="admin-status" class="admin-status system-message" data-system-kind="info" role="status">
+      <span class="system-message-icon" aria-hidden="true">i</span>
+      <span class="system-message-content"><strong class="system-message-title">Загружаем кабинет</strong><span class="system-message-description">Подождите немного.</span></span>
+    </div>
+
+    <section id="panel-overview" class="overview-grid" aria-label="Обзор события">
+      <div class="admin-card overview-main">
+        <div class="editor-heading"><div><h2>Подготовка концерта</h2><p>Выберите событие и проверьте, что готово к публикации.</p></div><label class="field overview-picker">Событие<select id="overview-event"></select></label></div>
+        <h3 id="overview-title" class="overview-title"></h3>
+        <p id="overview-date" class="overview-subtitle"></p>
+        <div id="overview-steps" class="overview-steps"></div>
+      </div>
+      <aside class="admin-card overview-side">
+        <h2>Сейчас</h2>
+        <p id="overview-status" class="overview-badge"></p> <span id="overview-home-status" class="overview-badge" hidden>На главной</span>
+        <dl class="overview-facts"><div><dt>Площадка</dt><dd id="overview-venue"></dd></div><div><dt>Мест в зале</dt><dd id="overview-capacity"></dd></div><div><dt>Оформлений</dt><dd id="overview-bookings"></dd></div><div><dt>Занятые места</dt><dd id="overview-seats"></dd></div><div><dt>Недоступные места</dt><dd id="overview-blocked"></dd></div></dl>
+        <div class="overview-actions"><button type="button" class="button button-quiet" id="overview-reservations">Открыть приглашения</button><a class="button button-quiet" id="overview-viewer" href="./index.html" hidden>Страница зрителя</a><button type="button" class="button button-quiet" id="overview-copy" hidden>Копировать ссылку</button><button type="button" class="button button-primary" id="overview-activate" hidden>Показать на главной</button></div>
+      </aside>
+    </section>
+
+    <section id="panel-events" class="admin-grid" aria-label="События" hidden>
+      <aside class="admin-card event-manager"><h2>События</h2><div id="event-list" class="record-list"></div></aside>
+      <form class="admin-card admin-editor" id="event-form" novalidate>
+        <div class="editor-heading"><div><h2>Настройки события</h2><p id="event-state"></p></div><div class="event-heading-actions"><button class="button button-quiet" type="button" id="duplicate-event">Создать копию</button><button class="button button-danger" type="button" id="delete-event">Удалить событие</button></div></div>
+        <div class="admin-fields">
+          <div id="event-errors" class="event-errors" role="alert" tabindex="-1" hidden></div>
+          <label class="field">Название события для списка и приглашения<input name="title" maxlength="85" required placeholder="Название концерта"><span class="field-error" data-error-for="title"></span></label>
+           <section class="design-settings" id="event-schedule" aria-labelledby="event-schedule-title">
+             <div class="design-settings-heading"><h3 id="event-schedule-title">Дата и время проведения</h3></div>
+             <label class="field" for="event-field-date">Дата концерта<input id="event-field-date" name="date" type="date" aria-describedby="event-date-error"><span class="field-error" id="event-date-error" data-error-for="date"></span></label>
+             <div class="field-pair">
+               <label class="field" for="event-field-time">Начало концерта<input id="event-field-time" name="time" type="time" required aria-describedby="event-time-error"><span class="field-error" id="event-time-error" data-error-for="time"></span></label>
+               <label class="field" for="event-field-endTime">Окончание концерта<input id="event-field-endTime" name="endTime" type="time" aria-describedby="event-end-time-error"><span class="field-error" id="event-end-time-error" data-error-for="endTime"></span></label>
+             </div>
+             <label class="toggle-field"><input name="endOnAnotherDay" type="checkbox" aria-controls="event-end-date-field"> Концерт заканчивается в другой день</label>
+             <label class="field" id="event-end-date-field" for="event-field-endDate" hidden>Дата окончания<input id="event-field-endDate" name="endDate" type="date" aria-describedby="event-end-date-error" disabled><span class="field-error" id="event-end-date-error" data-error-for="endDate"></span></label>
+             <div class="design-settings-heading">
+               <p class="event-duration"><strong>Продолжительность</strong> <output id="event-duration" for="event-field-date event-field-time event-field-endDate event-field-endTime">—</output></p>
+               <p>После окончания концерта сайт автоматически покажет уведомление о завершении мероприятия</p>
+             </div>
+           </section>
+           <section class="design-settings" aria-labelledby="booking-settings-title">
+             <div class="design-settings-heading"><h3 id="booking-settings-title">Оформление приглашений</h3></div>
+             <label class="toggle-field"><input name="bookingClosed" type="checkbox" aria-describedby="booking-close-help"> Закрыть оформление приглашений досрочно</label>
+             <div class="design-settings-heading"><p id="booking-close-help">По умолчанию оформление автоматически закроется в момент начала концерта.</p></div>
+           </section>
+          <label class="field">Площадка<select name="venueId" required></select></label>
+          <span class="field-error" data-error-for="venueId"></span>
+          <div class="sized-field"><label class="field" for="description">Описание<textarea id="description" name="description" maxlength="480" rows="3" placeholder="Кратко расскажите о концерте"></textarea></label><label class="size-input" for="description-size"><span>Размер</span><span class="size-box"><input id="description-size" name="descriptionSize" aria-label="Размер описания, %" type="number" min="70" max="150" step="1" value="100" required><span>%</span></span></label></div>
+          <span class="field-error" data-error-for="description"></span>
+          <details class="design-group" open><summary>Контакты события</summary><div class="design-group-fields">
+            <label class="field">Телефон для справок<input name="contactPhone" type="tel" maxlength="35" placeholder="Номер телефона"></label>
+            <label class="field">Группа ансамбля ВКонтакте<input name="ensembleVk" type="url" maxlength="200" placeholder="Ссылка на страницу"></label>
+            <label class="field">Группа площадки ВКонтакте<input name="venueVk" type="url" maxlength="200" placeholder="Ссылка на страницу"></label>
+            <span class="field-error" data-error-for="contacts"></span>
+          </div></details>
+          <section class="design-settings" aria-labelledby="design-settings-title">
+            <div class="design-settings-heading"><h3 id="design-settings-title">Дизайн страницы</h3><p>Изменения сразу видны в предпросмотре.</p></div>
+            <details class="design-group" open><summary>Текст на первом экране</summary><div class="design-group-fields">
+              <div class="sized-field"><label class="field" for="eyebrow">Надпись над названием<input id="eyebrow" name="eyebrow" maxlength="50" placeholder="Название концерта"></label><label class="size-input" for="eyebrow-size"><span>Размер</span><span class="size-box"><input id="eyebrow-size" name="eyebrowSize" aria-label="Размер надписи над названием, %" type="number" min="70" max="150" step="1" value="100" required><span>%</span></span></label></div>
+              <div class="sized-field"><label class="field" for="subtitle">Подзаголовок<textarea id="subtitle" name="subtitle" maxlength="160" rows="2"></textarea></label><label class="size-input" for="subtitle-size"><span>Размер</span><span class="size-box"><input id="subtitle-size" name="subtitleSize" aria-label="Размер подзаголовка, %" type="number" min="70" max="150" step="1" value="100" required><span>%</span></span></label></div>
+              <div class="sized-field"><label class="field" for="headline">Крупное название<input id="headline" name="headline" maxlength="50" placeholder="Кружева"></label><label class="size-input" for="headline-size"><span>Размер</span><span class="size-box"><input id="headline-size" name="headlineSize" aria-label="Размер крупного названия, %" type="number" min="70" max="150" step="1" value="100" required><span>%</span></span></label></div>
+              <div class="sized-field"><label class="field" for="school">Подпись под названием<input id="school" name="school" maxlength="110"></label><label class="size-input" for="school-size"><span>Размер</span><span class="size-box"><input id="school-size" name="schoolSize" aria-label="Размер подписи под названием, %" type="number" min="70" max="150" step="1" value="100" required><span>%</span></span></label></div>
+              <div class="sized-field"><label class="field" for="button-text">Текст кнопки<input id="button-text" name="buttonText" maxlength="45"><span class="field-error" data-error-for="buttonText"></span></label><label class="size-input" for="button-size"><span>Размер</span><span class="size-box"><input id="button-size" name="buttonSize" aria-label="Размер текста кнопки, %" type="number" min="70" max="150" step="1" value="100" required><span>%</span></span></label></div>
+            </div></details>
+            <details class="design-group" open><summary>Цвета и шрифт</summary><div class="design-group-fields">
+              <div class="field-pair"><label class="color-field">Фон<input name="background" type="color"></label><label class="color-field">Акцент<input name="accent" type="color"></label></div>
+              <div class="field-pair text-color-pair"><label class="color-field">Основной текст<input name="text" type="color"></label><label class="color-field">Дополнительный текст<input name="muted" type="color"></label></div>
+              <span class="field-error" data-error-for="theme"></span>
+              <label class="field">Шрифт названия<select name="font"><option value="classic">Классический · Cormorant</option><option value="modern">Современный · Manrope</option><option value="editorial">Курсивный · Georgia</option><option value="playfair">Торжественный · Playfair</option><option value="oswald">Афишный · Oswald</option><option value="marck">Рукописный · Marck Script</option><option value="custom">Загруженный шрифт</option></select></label>
+              <div class="asset-field"><span class="asset-label">Свой шрифт</span><div class="asset-actions"><label class="upload-control"><input name="customFont" type="file" accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf"><span class="button button-quiet">Загрузить шрифт</span></label><button class="button button-quiet" type="button" id="clear-custom-font" hidden>Удалить шрифт</button></div><span id="font-upload-status" class="asset-status"></span></div>
+              <p class="field-help">WOFF2, WOFF, TTF или OTF до 1,5 МБ. Используйте шрифт, который можно размещать на сайте.</p>
+              <div class="font-sample" aria-label="Образец выбранного шрифта"><span>Так будет выглядеть название</span><strong id="font-sample-title">Кружева</strong></div>
+            </div></details>
+            <details class="design-group" open><summary>Фото и расположение</summary><div class="design-group-fields">
+              <div class="asset-field"><span class="asset-label">Фотография на фоне</span><div class="asset-actions"><label class="upload-control"><input name="poster" type="file" accept="image/jpeg,image/png,image/webp"><span class="button button-quiet">Загрузить фото</span></label><button class="button button-quiet" type="button" data-clear-image="poster" hidden>Сбросить фото</button></div><span id="poster-upload-status" class="asset-status"></span></div>
+              <label class="field">Положение фотографии<input name="photoPosition" type="range" min="0" max="100" step="5"><span class="field-help">Сместите изображение так, чтобы главный объект оставался виден.</span></label>
+              <label class="field">Затемнение фотографии<input name="shade" type="range" min="0" max="100" step="5"><span class="field-help">Увеличьте затемнение, если текст сливается с фото.</span></label>
+              <label class="field">Расположение текста<select name="layout"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
+              <label class="toggle-field"><input name="ornaments" type="checkbox"> Показывать орнамент</label>
+              <label class="toggle-field"><input name="facts" type="checkbox"> Показывать карточки с датой, площадкой и входом</label>
+            </div></details>
+          </section>
+        </div>
+        <div class="editor-actions">
+          <button class="button button-quiet" type="submit" value="save">Сохранить черновик</button>
+          <button class="button button-primary" type="submit" value="publish">Опубликовать по ссылке</button>
+        </div>
+        <div id="published-actions" class="published-actions" hidden>
+          <a class="button button-quiet" id="viewer-link" href="./event.html" target="_blank" rel="noopener noreferrer">Открыть страницу зрителя</a>
+          <button class="button button-quiet" type="button" id="editor-activate">Показать на главной</button>
+          <button class="button button-quiet" type="button" id="copy-link">Копировать ссылку</button>
+        </div>
+      </form>
+      <aside class="admin-card preview-card">
+        <div class="editor-heading"><div><h2>Страница глазами зрителя</h2><p>Черновик отображается без публикации.</p></div><button type="button" class="button button-quiet" id="expand-preview">Развернуть</button></div>
+        <div class="preview-toggle" aria-label="Вид предпросмотра">
+          <button type="button" data-preview="page" aria-pressed="true">Страница</button><button type="button" data-preview="ticket" aria-pressed="false">Приглашение</button>
+        </div>
+        <div class="preview-device-toggle" id="preview-device-toggle"><button type="button" data-device="desktop" aria-pressed="true">Компьютер</button><button type="button" data-device="phone" aria-pressed="false">Телефон</button></div>
+        <div id="preview-page" class="site-preview-wrap"><iframe id="site-preview-frame" title="Предпросмотр страницы концерта" src="./index.html?preview=1"></iframe></div>
+        <div id="preview-ticket" hidden>
+          <iframe id="ticket-preview-frame" title="Предпросмотр приглашения" src="./invitation.html?preview=1" style="display:block;width:100%;height:300px;border:0"></iframe>
+        </div>
+        <p id="preview-capacity" class="preview-capacity"></p>
+      </aside>
+    </section>
+
+    <section id="panel-venues" class="admin-grid venue-editor-grid" aria-label="Площадки" hidden>
+      <aside class="admin-card event-manager"><h2>Площадки</h2><div id="venue-list" class="record-list"></div><button type="button" class="button button-quiet" id="new-venue">＋ Добавить площадку</button></aside>
+      <form id="venue-form" class="admin-card admin-editor">
+        <div class="editor-heading"><div><h2>Площадка и схема зала</h2><p id="venue-capacity"></p></div><span id="venue-save-state" class="venue-state" role="status"></span></div>
+        <a class="mobile-venue-preview-link" href="#venue-preview-card">К предпросмотру схемы</a>
+        <div class="admin-fields">
+          <label class="field">Название площадки<input name="name" maxlength="90" required placeholder="Название площадки"></label>
+          <label class="field">Адрес<input name="address" maxlength="150" placeholder="Город, улица, дом"></label>
+          <section class="layout-editor" aria-labelledby="layout-editor-title">
+            <div class="layout-toolbar">
+              <h3 id="layout-editor-title">Секторы</h3>
+              <button type="button" class="button button-quiet" id="add-sector">＋ Добавить сектор</button>
+            </div>
+            <div id="sector-list" class="layout-sector-list" aria-label="Выбор сектора"></div>
+            <div id="sector-editor"></div>
+          </section>
+        </div>
+        <p id="venue-editor-error" class="venue-editor-error" role="alert"></p>
+        <div class="editor-actions venue-editor-actions">
+          <button type="button" class="button button-danger" id="delete-venue" hidden>Удалить площадку</button>
+          <button type="button" class="button button-quiet" id="reset-venue" hidden>Сбросить правки</button>
+          <button type="submit" class="button button-primary">Сохранить площадку</button>
+        </div>
+      </form>
+      <aside id="venue-preview-card" class="admin-card venue-preview-card">
+        <div class="editor-heading"><div><h2>Предпросмотр схемы</h2><p id="venue-preview-heading"></p></div></div>
+        <button type="button" class="button button-quiet" id="venue-preview-toggle" aria-pressed="false">Показать весь зал</button>
+        <div id="venue-live-preview" class="layout-preview" role="img" aria-label="Расположение кресел и проходов"></div>
+        <p id="venue-preview-note" class="venue-preview-note" aria-live="polite"></p>
+        <a id="venue-preview-link" class="button button-quiet" href="./hall.html" target="_blank" rel="noopener">Открыть сохранённую схему</a>
+      </aside>
+    </section>
+
+    <section id="panel-reservations" class="admin-card reservations-card" aria-label="Управление приглашениями" hidden>
+      <div class="editor-heading"><div><h2>Управление приглашениями</h2><p id="reservations-summary"></p></div>
+        <label class="field">Событие<select id="reservation-event"></select></label></div>
+      <div class="reservation-toolbar"><label class="field">Поиск по имени, почте, коду или месту<input id="reservation-search" type="search" placeholder="Имя, почта, код или место"></label><label class="field">Сектор<select id="reservation-sector"><option value="">Все секторы</option></select></label><button type="button" class="button button-primary" id="export-reservations">Экспорт приглашений</button></div>
+      <details class="manual-booking"><summary>Выдать приглашение вручную</summary><form id="manual-booking-form"><label class="field">ФИО<input name="guest" maxlength="90" required placeholder="ФИО"></label><label class="field">Сектор<select name="section" required></select></label><label class="field">Ряд<select name="row" required></select></label><label class="field">Свободное место<select name="seat" required></select></label><button type="submit" class="button button-primary">Выдать приглашение</button></form><p id="manual-booking-status" role="status" hidden></p><p id="manual-booking-error" class="field-error" role="alert"></p><p class="demo-note">При ручной выдаче за гостем закрепляется одно место. Приглашение с QR-кодом можно оформить на странице зрителя.</p></details>
+      <details class="seat-blocking">
+        <summary>Управление доступностью мест <span id="blocked-count">0</span></summary>
+        <div class="block-controls">
+          <label class="field">Сектор<select id="block-section"></select></label>
+          <label class="field">Ряд<select id="block-row"></select></label>
+          <label class="field">Причина (необязательно)<input id="block-reason" maxlength="90" placeholder="Резерв организатора, директорские места"></label>
+        </div>
+        <div class="block-toolbar" role="group" aria-label="Действия для всего сектора">
+          <button type="button" class="button button-quiet" id="block-sector-add" disabled>Закрыть места в секторе</button>
+          <button type="button" class="button button-quiet" id="block-sector-remove" disabled>Открыть места в секторе</button>
+        </div>
+        <p class="block-help" id="block-sector-summary">Выберите сектор, чтобы управлять всеми его местами.</p>
+        <p class="block-help">Для отдельных мест выберите ряд. Зажмите левую кнопку мыши и проведите по местам. Красные места недоступны, серые заняты оформленными приглашениями.</p>
+        <div class="block-toolbar"><button type="button" class="button button-quiet" id="block-select-row">Выбрать свободный ряд</button><button type="button" class="button button-quiet" id="block-clear">Снять выделение</button></div>
+        <div id="block-seats" class="block-seats" role="group" aria-label="Места выбранного ряда"></div>
+        <div class="block-actions"><button type="button" class="button button-primary" id="block-add" disabled>Закрыть места</button><button type="button" class="button button-quiet" id="block-remove" disabled>Открыть места</button></div>
+        <p id="block-result" class="block-help" role="status" hidden></p>
+        <p id="block-error" class="field-error" role="alert"></p>
+      </details>
+      <div id="reservations-list" role="region" aria-label="Оформленные приглашения"></div>
+    </section>
+    <dialog id="block-sector-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="block-sector-title" aria-describedby="block-sector-message">
+      <span class="system-message-icon" aria-hidden="true">!</span>
+      <h2 id="block-sector-title"></h2>
+      <p id="block-sector-counts"></p>
+      <p id="block-sector-message"></p>
+      <form method="dialog"><button class="button button-quiet" value="back" autofocus>Назад</button><button class="button button-primary" id="block-sector-confirm" value="apply"></button></form>
+    </dialog>
+    <dialog id="cancel-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="cancel-invitation-title" aria-describedby="cancel-invitation-copy">
+      <button class="cancel-invitation-close" type="submit" form="cancel-invitation-form" value="back" aria-label="Закрыть окно" autofocus>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+      <p class="cancel-invitation-kicker">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="./assets/invitation-flow-icons.svg#ticket"></use></svg>
+        Управление приглашениями
+      </p>
+      <h2 id="cancel-invitation-title">Отменить приглашения?</h2>
+      <div class="cancel-invitation-summary">
+        <strong id="cancel-invitation-guest"></strong>
+        <ul id="cancel-invitation-seats"></ul>
+      </div>
+      <p id="cancel-invitation-copy">Приглашения перестанут действовать, а места снова станут доступны зрителям.</p>
+      <form id="cancel-invitation-form" method="dialog"><button class="button button-danger" value="cancel">Подтвердить отмену</button></form>
+    </dialog>
+    <dialog id="publish-dialog" class="cancel-dialog publish-dialog system-dialog" data-system-kind="info" aria-labelledby="publish-title">
+      <span class="system-message-icon" aria-hidden="true">i</span>
+      <h2 id="publish-title">Проверка перед публикацией</h2>
+      <p>Страница зрителя станет доступна по ссылке. Выбор события для главной страницы останется прежним. Управляйте им отдельно через «Показать на главной».</p>
+      <div id="publish-summary"></div>
+      <form method="dialog"><button class="button button-quiet" value="back">Вернуться к настройкам</button><button class="button button-primary" value="publish">Опубликовать по ссылке</button></form>
+    </dialog>
+    <dialog id="delete-venue-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="delete-venue-title">
+      <span class="system-message-icon" aria-hidden="true">!</span>
+      <h2 id="delete-venue-title">Удалить площадку?</h2>
+      <p id="delete-venue-message"></p>
+      <form method="dialog">
+        <button class="button button-quiet" value="back">Назад</button>
+        <button class="button button-danger" value="delete">Удалить площадку</button>
+      </form>
+    </dialog>
+    <dialog id="delete-event-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="delete-event-title">
+      <span class="system-message-icon" aria-hidden="true">!</span>
+      <h2 id="delete-event-title">Удалить событие?</h2>
+      <p id="delete-event-message"></p>
+      <form method="dialog"><button class="button button-quiet" value="back">Оставить событие</button><button class="button button-danger" value="delete">Удалить событие</button></form>
+    </dialog>
+  </main>
+  <dialog id="admin-login" aria-labelledby="admin-login-title">
+    <div class="admin-login-card">
+      <img class="admin-login-logo" src="./assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева">
+      <p class="admin-login-kicker">Управление концертами</p>
+      <h1 id="admin-login-title">Вход для организатора</h1>
+      <p class="admin-login-intro">Введите пароль, чтобы открыть события, схемы залов и приглашения.</p>
+      <form id="admin-login-form">
+        <label class="field" for="admin-password">Пароль</label>
+        <div class="admin-password-control"><input id="admin-password" name="password" type="password" autocomplete="current-password" required><button type="button" id="admin-password-toggle" aria-label="Показать пароль" aria-pressed="false" aria-controls="admin-password" title="Показать пароль"><svg class="password-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="password-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A11 11 0 0 1 12 6c6.3 0 10 6 10 6a17 17 0 0 1-3.1 3.4M6.3 6.9C3.6 8.7 2 12 2 12s3.7 6 10 6c1.7 0 3.3-.4 4.7-1.1"/><path d="M10 10a3 3 0 0 0 4 4"/></svg></button></div>
+        <p id="admin-login-error" role="alert"></p>
+        <button class="button button-primary" type="submit">Открыть кабинет</button>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="import-backup-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="import-backup-title" aria-describedby="import-backup-copy">
+    <span class="system-message-icon" aria-hidden="true">!</span>
+    <h2 id="import-backup-title">Загрузить резервную копию?</h2>
+    <p id="import-backup-copy">События, площадки и данные приглашений из файла заменят текущие.</p>
+    <form method="dialog"><button class="button button-quiet" value="back" autofocus>Назад</button><button class="button button-primary" value="import">Загрузить копию</button></form>
+  </dialog>
+  <template id="admin-load-error-message"><span class="system-message-icon" aria-hidden="true">×</span><span class="system-message-content"><strong class="system-message-title">Не удалось загрузить кабинет</strong><span class="system-message-description">Обновите страницу или войдите в кабинет снова.</span></span></template>
+  <script>setTimeout(() => { if (!window.kruzhevaAdminReady) { const status = document.querySelector('#admin-status'); if (status.dataset.systemKind !== 'info') return; status.replaceChildren(document.querySelector('#admin-load-error-message').content.cloneNode(true)); status.dataset.systemKind = 'error'; } }, 6000)</script>
+</body>
+</html>

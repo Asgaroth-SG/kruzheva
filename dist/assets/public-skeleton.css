@@ -1,0 +1,103 @@
+/* Shared loading contours for public event pages. The navigation remains visible. */
+.public-skeleton {
+  --skeleton-base: #242b49;
+  --skeleton-light: #333b5a;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity .24s ease, visibility 0s linear .24s;
+}
+.public-skeleton[hidden] { display: none !important; }
+.event-facts[hidden] { display: none !important; }
+.public-skeleton.is-resolved { opacity: 0; visibility: hidden; }
+.skeleton-line {
+  display: block;
+  max-width: 100%;
+  border-radius: 9px;
+  background: linear-gradient(100deg, var(--skeleton-base) 20%, var(--skeleton-light) 48%, var(--skeleton-base) 76%);
+  background-size: 210% 100%;
+  animation: public-skeleton-shimmer 2.6s ease-in-out infinite;
+}
+@keyframes public-skeleton-shimmer {
+  from { background-position: 110% 0; }
+  to { background-position: -110% 0; }
+}
+.skeleton-eyebrow { width: 220px; height: 22px; border-radius: 6px; }
+.skeleton-subtitle { width: min(460px, 85%); height: 17px; margin-top: 20px; }
+.skeleton-subtitle.skeleton-short { width: min(325px, 65%); margin-top: 9px; }
+.skeleton-headline { width: min(620px, 92%); height: clamp(68px, 10vw, 130px); margin-top: 30px; border-radius: 14px; }
+.skeleton-school { width: min(345px, 75%); height: 36px; margin-top: 20px; border-radius: 999px; }
+
+.event-hero-loading.public-skeleton {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  transform: none;
+  display: flex;
+  align-items: center;
+}
+.skeleton-hero-copy { width: min(100%, 680px); padding: 25px 0 42px; }
+.skeleton-contact-copy { width: min(100%, 680px); }
+.skeleton-contact-title { width: min(650px, 95%); height: clamp(58px, 8vw, 96px); margin-top: 23px; border-radius: 13px; }
+.skeleton-description { width: min(420px, 82%); height: 17px; margin-top: 17px; }
+.skeleton-contact-rule { width: 100%; height: 1px; margin-top: 38px; }
+.skeleton-contact-detail { width: min(380px, 70%); height: 18px; margin-top: 25px; }
+.skeleton-contact-detail.skeleton-short { width: min(250px, 55%); margin-top: 12px; }
+
+.skeleton-hall {
+  --skeleton-base: #e3e3ed;
+  --skeleton-light: #f0eff6;
+  padding-block: 70px 80px;
+}
+.skeleton-hall-heading { width: min(100%, 600px); margin-bottom: 35px; }
+.skeleton-hall .skeleton-eyebrow { width: 135px; height: 16px; }
+.skeleton-heading { width: min(380px, 78%); height: 50px; margin-top: 17px; border-radius: 11px; }
+.skeleton-hall-surface { width: 100%; height: clamp(190px, 30vh, 330px); border-radius: 17px; }
+.hall-page-content { position: relative; }
+.hall-page-content .skeleton-hall.is-resolved { position: absolute; inset: 0; }
+
+[data-event-pending] .contact-help { visibility: visible; }
+[data-event-pending] .contact-help > :not(.skeleton-contact-help) { visibility: hidden; }
+.contact-help { position: relative; }
+.skeleton-contact-help {
+  --skeleton-base: #e5e4ef;
+  --skeleton-light: #f0eff7;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.25fr);
+  gap: 55px;
+  align-items: center;
+}
+.skeleton-help-title .skeleton-heading { margin-top: 0; }
+.skeleton-help-lines .skeleton-description { width: min(420px, 90%); height: 18px; margin-top: 0; }
+.skeleton-help-lines .skeleton-description + .skeleton-description { margin-top: 24px; }
+.skeleton-help-lines .skeleton-short { width: min(280px, 60%); }
+
+.public-content-ready .hero-copy,
+.public-content-ready .event-facts:not([hidden]),
+.public-content-ready .contact-hero-copy,
+.public-content-ready .contact-help > :not(.skeleton-contact-help),
+.public-content-ready #hall:not([hidden]),
+.public-content-ready #demo-event-summary:not([hidden]) {
+  animation: public-content-in .24s ease-out both;
+}
+@keyframes public-content-in { from { opacity: 0; } to { opacity: 1; } }
+.public-load-error { pointer-events: auto; }
+.public-load-error .system-message { width: min(100%, 38rem); }
+
+@media (max-width: 760px) {
+  .skeleton-hall { padding-block: 50px; }
+  .skeleton-contact-help { grid-template-columns: 1fr; gap: 24px; align-content: center; }
+}
+@media (max-width: 520px) {
+  .skeleton-hero-copy { padding-block: 13px 24px; }
+  .skeleton-headline { width: min(370px, 92%); height: 76px; }
+  .skeleton-contact-title { height: 66px; }
+  .skeleton-hall .skeleton-heading { height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line,
+  .public-content-ready :is(.hero-copy, .event-facts, .contact-hero-copy, .contact-help > :not(.skeleton-contact-help), #hall, #demo-event-summary) { animation: none !important; }
+  .public-skeleton { transition: none; }
+}

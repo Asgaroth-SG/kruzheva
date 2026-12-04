@@ -1,0 +1,11 @@
+#held-seat-legend[hidden] { display: none; }
+.seat.seat-on-hold,
+.seat-key.seat-on-hold {
+  border: 1px solid #634464;
+  background: #9c719d;
+  color: #180f1d;
+}
+.booking-dialog.seat-hold-expired { max-width: 430px; text-align: center; }
+.seat-hold-expired h2 { margin: 0; font-size: clamp(1.45rem, 5vw, 2rem); line-height: 1.15; }
+.seat-hold-expired p { margin: 12px 0 20px; }
+.seat-hold-expired .gold-button { width: 100%; }

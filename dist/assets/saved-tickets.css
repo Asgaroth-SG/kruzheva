@@ -1,0 +1,147 @@
+.booking-page #saved-tickets-dialog {
+  width: min(540px, calc(100% - 24px));
+  padding: 0;
+  overflow: hidden;
+  background: #f8f7fd;
+}
+
+#saved-tickets-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#saved-tickets-dialog .saved-tickets-header {
+  position: relative;
+  flex: none;
+  padding: 18px 56px 13px clamp(14px, 4vw, 26px);
+  border-bottom: 1px solid var(--booking-line, #ded9e9);
+}
+
+#saved-tickets-dialog .saved-tickets-header h2 {
+  margin-bottom: 0;
+  font-size: clamp(1.75rem, 6vw, 2.85rem);
+}
+
+#saved-tickets-dialog .saved-tickets-body {
+  min-height: 0;
+  padding: 14px clamp(14px, 4vw, 26px) 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#saved-tickets-empty,
+#saved-tickets-empty-help {
+  color: #555970;
+  font-size: .9rem;
+  line-height: 1.5;
+}
+
+#saved-tickets-empty-help { margin-top: 6px; }
+
+.saved-tickets-body #ticket-recovery-section {
+  margin-top: 0;
+  border-top: 0;
+}
+
+#recover-ticket-form > :is(#recover-ticket-error, #recover-ticket-status):empty {
+  position: absolute;
+  margin: 0;
+}
+
+#saved-tickets-title:focus { outline: none; }
+
+.saved-cancellation-verification:not([hidden]) {
+  display: grid;
+  gap: 12px;
+}
+
+.saved-cancellation-verification > p {
+  margin: 0;
+  color: #555970;
+  font-size: .9rem;
+  line-height: 1.5;
+}
+
+.saved-tickets-search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--ui-control-height);
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid #dcd5e8;
+  border-radius: var(--ui-control-radius);
+  background: #f0edf8;
+  color: #564175;
+  font-size: .875rem;
+  font-weight: 750;
+  text-align: left;
+}
+
+.saved-tickets-search:hover { background: #eae5f5; }
+
+.saved-tickets-search .icon { width: 16px; height: 16px; }
+
+#saved-ticket-mail-result .system-message-title { display: none; }
+#saved-ticket-mail-result .system-message-description { margin-top: 0; }
+
+#saved-tickets-dialog .saved-ticket {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 11px 13px;
+}
+
+#saved-tickets-dialog .saved-ticket-details { padding: 0; }
+.saved-booking-places {
+  margin: 3px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #555970;
+  font-size: .83rem;
+  line-height: 1.45;
+}
+
+#saved-tickets-dialog .saved-ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-items: initial;
+  gap: 7px;
+}
+
+#saved-tickets-dialog .saved-ticket-actions > :is(button, a) {
+  min-height: 44px;
+  max-width: 100%;
+}
+
+#saved-tickets-dialog .saved-ticket-actions .quiet-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+}
+
+#saved-tickets-dialog .saved-booking-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border: 1px solid #cbaab2;
+  border-radius: 9px;
+  background: #fffafc;
+  color: #783846;
+  text-decoration: none;
+}
+
+#saved-tickets-dialog .saved-booking-cancel:hover { background: #f6e8ed; }
+#saved-tickets-dialog :is(button, a, summary):focus-visible {
+  outline: 2px solid #634464;
+  outline-offset: 2px;
+}
+
+#ticket-recovery-section > [hidden] { display: none; }
+
+@media (max-width: 410px) {
+  #saved-tickets-dialog .saved-ticket-actions .quiet-button { width: 100%; }
+}

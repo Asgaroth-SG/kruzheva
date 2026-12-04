@@ -1,0 +1,9 @@
+@media (max-width: 600px) {
+  .text-color-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .text-color-pair .color-field {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
