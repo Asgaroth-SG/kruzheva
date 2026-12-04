@@ -200,3 +200,30 @@
   .manage-booking-page .manage-actions { grid-template-columns:minmax(0,1fr); gap:10px; }
   .manage-booking-page :is(.manage-primary,.manage-keep,.manage-danger) { min-height:48px; white-space:normal; }
 }
+
+@media (max-width:760px) {
+  .hero-layout,.hero-copy,.contact-hero-inner,.contact-hero-copy,.contact-help,.contact-methods { min-width:0; }
+  .hero .hero-title { max-width:100%; overflow-wrap:anywhere; }
+  .hero .school { box-sizing:border-box; }
+  .hero .event-status-card,.contact-hero .event-status-card { max-width:100%; min-width:0; overflow-wrap:anywhere; }
+  .contact-help { grid-template-columns:minmax(0,1fr); }
+  .contact-methods a { overflow-wrap:anywhere; }
+  .booking-page .booking-grid { grid-template-columns:minmax(0,1fr); min-width:0; }
+  .booking-page .map-card { max-width:100%; box-sizing:border-box; }
+  .booking-page .map-scroll { width:100%; max-width:100%; overflow:auto; overscroll-behavior-x:contain; }
+  .booking-page .map-controls { gap:8px; }
+  .booking-page .map-hint { line-height:1.45; }
+  .booking-page .cart.mobile-cart { box-sizing:border-box; max-width:100%; }
+  .booking-page .cart.mobile-cart .cart-actions { display:grid; grid-template-columns:minmax(0,1fr); }
+  .booking-page .cart.mobile-cart .cart-actions > button:not([hidden]) { width:100%; min-height:44px; }
+  .booking-page .cart.mobile-cart:not(.cart-expanded) #open-saved-tickets:not([hidden]) { display:inline-flex; justify-content:center; }
+  .booking-page .cart.mobile-cart:not(.cart-expanded) .cart-total { display:none; }
+  body:has(.cart.mobile-cart.cart-expanded) .support-chat:has(.support-chat-panel[hidden]) { visibility:hidden; }
+  body:has(dialog[open]) .support-chat { visibility:hidden; }
+}
+@media (max-width:520px) {
+  body:not(.admin) .nav-links { width:100%; justify-content:space-between; gap:4px; }
+  body:not(.admin) .nav-links a { white-space:normal; text-align:center; justify-content:center; }
+  .hero .hero-title { font-size:min(calc(clamp(2.6rem,15.4vw,6rem) * var(--design-title-scale,1)),19vw); }
+  .hero .hero-subtitle { overflow-wrap:anywhere; }
+}
