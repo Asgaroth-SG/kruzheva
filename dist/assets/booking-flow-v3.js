@@ -6,7 +6,7 @@ import { seatLabel } from "./seat-label.js";
 import { setupInvitationEmail } from "./invitation-email.js?v=recovery-code";
 import { buildInvitationPdf } from "./invitation-pdf.js?v=2";
 import { watchEventStatus } from "./event-status.js";
-import { I as findPublishedEvent } from "./demo-events-flow-v3.js";
+import { I as findPublishedEvent, j as refreshServerSeats } from "./demo-events-flow-v3.js";
 
 function formatGuestPhone(value) {
   const phone = value.trim();
@@ -547,7 +547,7 @@ function renderSavedBookingList(verified) {
   ht.replaceChildren(...active);
 }
 async function renderSavedBookings() {
-  const verified = A() && a ? await Y(a.id).then(() => true, () => false) : false;
+  const verified = A() && a ? await refreshServerSeats(a.id).then(() => true, () => false) : false;
   renderSavedBookingList(verified);
 }
 async function openSavedDialog(recover = false) {
@@ -610,12 +610,13 @@ _.addEventListener("submit", async event => {
       if (!response.ok || !result?.requestId) throw new Error(result?.error || "Не удалось запросить код.");
       if (!ct.open || version !== savedViewVersion) return;
       ct.close();
-      invitationEmail.openRecovery({ ...result, email }, bookings => {
+      invitationEmail.openRecovery({ ...result, email }, async bookings => {
         const merged = new Map(x.map(ticket => [ticket.id, ticket]));
         for (const ticket of bookings) merged.set(ticket.id, ticket);
         x = [...merged.values()].slice(0, 40);
         try { localStorage.setItem(rt, JSON.stringify(x)); } catch {}
-        renderSavedBookingList(false);
+        await renderSavedBookings();
+        if (!k.open) return;
         k.close();
         showSavedView("list", { focus: false });
         ct.showModal();
