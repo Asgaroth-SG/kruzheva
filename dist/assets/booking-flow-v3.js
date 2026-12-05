@@ -203,7 +203,7 @@ function mountSeatMap() {
     return button;
   });
   sectorFilter.hidden = T.length < 2;
-  selectSector(wt.matches ? T[0] : undefined);
+  selectSector(undefined);
   new ResizeObserver(q).observe(nt);
 }
 function selectSector(section) {
@@ -220,7 +220,36 @@ function selectSector(section) {
   nt.scrollLeft = nt.scrollTop = 0;
   q();
 }
-overviewButton.addEventListener("click", () => selectSector(z ? undefined : lastSector));
+overviewButton.addEventListener("click", () => selectSector(wt.matches ? undefined : z ? undefined : lastSector));
+function updateMapHint() {
+  const hint = document.querySelector(".map-hint");
+  if (hint) hint.textContent = wt.matches && !z && j === "auto"
+    ? "Нажмите на нужную область зала, чтобы увеличить её."
+    : "Прокрутите схему, чтобы увидеть другие места.";
+}
+R.addEventListener("click", event => {
+  if (!wt.matches || z || j !== "auto" || event.detail === 0) return;
+  const sectors = [...o("#sections").children];
+  const distance = rect => Math.hypot(
+    Math.max(rect.left - event.clientX, 0, event.clientX - rect.right),
+    Math.max(rect.top - event.clientY, 0, event.clientY - rect.bottom));
+  const sector = sectors.sort((a,b) => distance(a.getBoundingClientRect()) - distance(b.getBoundingClientRect()))[0];
+  const section = T.find(item => item.key === sector?.dataset.sector);
+  if (!section) return;
+  const seats = [...sector.querySelectorAll("button.seat")];
+  const anchor = seats.sort((a,b) => distance(a.getBoundingClientRect()) - distance(b.getBoundingClientRect()))[0];
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  selectSector(section);
+  if (anchor) requestAnimationFrame(() => {
+    const rect = anchor.getBoundingClientRect(), map = nt.getBoundingClientRect();
+    const behavior = gt.matches ? "auto" : "smooth";
+    nt.scrollTo({left: nt.scrollLeft + rect.left + rect.width/2 - map.left - nt.clientWidth/2, behavior});
+    const cart = Vt.classList.contains("mobile-cart") ? Vt.getBoundingClientRect().height : 0;
+    const visible = window.visualViewport?.height ?? innerHeight;
+    window.scrollBy({top:rect.top + rect.height/2 - Math.max(50,(visible-cart)/2), behavior});
+  });
+}, true);
 R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.disabled)return;if($||bookingClosed){Lt(e);return}const n=L.get(e.dataset.seat);l.has(n.id)?Q(n):l.size===4?Ht("Достигнут предел выбора. На одного зрителя можно оформить до четырёх мест."):Ut(n)});for(const t of["pointerover","focusin"])R.addEventListener(t,e=>{if(e.pointerType==="touch")return;const n=e.target.closest("button.seat");n&&Lt(n)});for(const t of["pointerout","focusout"])R.addEventListener(t,()=>{w.hidden=!0});window.addEventListener("scroll",()=>{w.hidden=!0},{passive:!0,capture:!0});function q() {
   const columns = z ? ut(z) : Math.max(...T.map(ut));
   const overhead = at ? 94 + columns * 4 : 137;
@@ -230,6 +259,7 @@ R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.
   R.style.setProperty("--seat", seatSize + "px");
   R.classList.toggle("overview-plan", !z);
   R.style.zoom = "";
+  updateMapHint();
   if (!z && j === "auto" && nt.clientWidth > 0) {
     R.style.zoom = Math.min(1, (nt.clientWidth - 2) / R.offsetWidth);
   }
@@ -242,7 +272,7 @@ function St(delta) {
 o("#zoom-in").addEventListener("click", () => St(6));
 o("#zoom-out").addEventListener("click", () => St(-6));
 o("#zoom-fit").addEventListener("click", () => selectSector(undefined));
-wt.addEventListener("change", () => selectSector(wt.matches ? z || T[0] : z));
+wt.addEventListener("change", () => selectSector(z));
 function W() {
   kt();
   const preserveFormSelection = serverCheckout && k.open && !st.hidden;
