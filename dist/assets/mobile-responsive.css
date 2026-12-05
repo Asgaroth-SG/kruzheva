@@ -320,3 +320,50 @@
   .booking-page:has(.mobile-cart) .map-scroll { scroll-padding-bottom:12px; }
   .booking-page:has(.mobile-cart) #seat-tip { display:none; }
 }
+
+/* Mobile saved invitations and cancellation: same shell as checkout. */
+.manage-mobile-close { display:none; }
+@media (max-width:760px) {
+ body.booking-page #saved-tickets-dialog[open] {
+   position:fixed; inset:auto; top:var(--visible-top,0px); left:0; right:0;
+   width:100%; max-width:none; height:var(--visible-height,100dvh); max-height:none;
+   margin:0; padding:0; border:0; border-radius:0; box-shadow:none;
+   background:#fff; display:grid; grid-template-rows:auto minmax(0,1fr);
+ }
+ #saved-tickets-dialog::backdrop { background:#fff; }
+ .booking-page #saved-tickets-dialog .saved-tickets-header,
+ .manage-booking-page .manage-header {
+   position:relative; display:grid; grid-template-columns:20px minmax(0,1fr) 44px;
+   align-items:center; gap:8px; padding:10px 12px; margin:0;
+   background:#171d3a; color:white; border:0;
+ }
+ #saved-tickets-dialog .saved-tickets-header .eyebrow,
+ .manage-booking-page .manage-header .eyebrow { display:contents; }
+ #saved-tickets-scope,.manage-booking-page .manage-header .eyebrow .manage-eyebrow-text { display:none; }
+ #saved-tickets-dialog .saved-tickets-header .icon,
+ .manage-booking-page .manage-header .icon { width:20px; height:20px; color:white; }
+ .booking-page #saved-tickets-dialog .saved-tickets-header h2,
+ .manage-booking-page .manage-header h1 {
+   font-family:inherit; font-size:16px; font-weight:750;
+   line-height:1.25; letter-spacing:normal; margin:0; color:white; text-wrap:initial;
+ }
+ .booking-page #saved-tickets-dialog .close-saved-tickets,
+ .manage-booking-page .manage-mobile-close {
+   position:static; display:grid; place-items:center; width:44px; height:44px;
+   min-width:44px; min-height:44px; margin:0; padding:0; border:1px solid #ffffff55;
+   border-radius:10px; background:transparent; color:white; text-decoration:none;
+ }
+ .manage-mobile-close svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; }
+ .booking-page #saved-tickets-dialog .saved-tickets-body { padding:12px 16px 16px; min-height:0; overflow:auto; scroll-padding:12px; }
+ #saved-tickets-dialog .saved-ticket-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+ #saved-tickets-dialog .saved-search-result-actions { grid-template-columns:minmax(0,1fr); }
+ #saved-tickets-dialog .saved-ticket-actions > :is(button,a) { width:100%; min-width:0; }
+ body.manage-booking-page { display:block; padding:0; background:white; }
+ .manage-booking-page .manage-booking-card {
+   width:100%; max-width:none; min-height:var(--visible-height,100dvh);
+   padding:0 16px 16px; border:0; border-radius:0; box-shadow:none; background:white;
+ }
+ .manage-booking-page .manage-header { position:sticky; top:0; z-index:5; margin:0 -16px 16px; }
+ .manage-booking-page .manage-header :is(#manage-event,#manage-concert-status):not([hidden]) { grid-column:1/-1; margin:0; }
+ .manage-booking-page .manage-header #manage-event { color:#e4e5ef; font-size:13px; }
+}
