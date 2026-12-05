@@ -77,7 +77,7 @@ form.before(back)
 const headBack = document.createElement('button')
 headBack.type = 'button'
 headBack.className = 'support-chat-head-back'
-headBack.textContent = '‹'
+headBack.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>'
 headBack.setAttribute('aria-label','Вернуться к вопросам')
 headBack.hidden = true
 root.querySelector('.support-chat-head').prepend(headBack)
@@ -98,8 +98,8 @@ function showScreen(screen) {
   form.hidden = screen !== 'form'
   success.hidden = screen !== 'success'
   panel.dataset.screen = screen
-  headBack.hidden = screen !== 'form'
-  root.querySelector('.support-chat-head-copy strong').textContent = screen === 'form' ? 'Написать организатору' : 'Чем помочь?'
+  headBack.hidden = questions
+  root.querySelector('.support-chat-head-copy strong').textContent = questions ? 'Чем помочь?' : 'Написать организатору'
   back.hidden = screen !== 'success'
   back.classList.toggle('support-chat-back-primary', screen === 'success')
   if (screen === 'success') success.after(back)
@@ -263,6 +263,7 @@ form.addEventListener('submit', async event => {
       return
     }
     form.reset()
+    form.querySelectorAll('[aria-invalid]').forEach(el => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby') })
     form.querySelectorAll('.support-field-error').forEach(el => { el.hidden = true; el.textContent = '' })
     success.replaceChildren()
     const heading = document.createElement('h2')
