@@ -633,6 +633,10 @@ _.addEventListener("submit", async event => {
         body: JSON.stringify({ eventId: a.id, email, trap }),
       });
       const result = await response.json().catch(() => null);
+      if (response.ok && result?.ok && result.notFound === true) {
+        if (ct.open && version === savedViewVersion) showSavedView("not-found");
+        return;
+      }
       if (!response.ok || !result?.requestId) throw new Error(result?.error || "Не удалось запросить код.");
       if (!ct.open || version !== savedViewVersion) return;
       ct.close();
