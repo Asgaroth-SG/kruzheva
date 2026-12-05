@@ -3,7 +3,7 @@ import { seatLocation } from "./invitation-design.js?v=ticket-png";
 import { openLocalInvitation } from "./invitation-navigation.js?v=manage-booking";
 import { invitationSeatLabel, seatInvitations } from "./seat-invitation.js";
 import { seatLabel } from "./seat-label.js";
-import { setupInvitationEmail } from "./invitation-email.js?v=recovery-code";
+import { setupInvitationEmail } from "./invitation-email.js?v=sec-04";
 import { buildInvitationPdf } from "./invitation-pdf.js?v=2";
 import { watchEventStatus } from "./event-status.js";
 import { I as findPublishedEvent, j as refreshServerSeats } from "./demo-events-flow-v3.js";
@@ -470,6 +470,7 @@ let cancellationSelection = null;
 let savedView = "list";
 let savedViewVersion = 0;
 let recoveryBlockedUntil = 0;
+let recoveryPending = false;
 function refreshRecoveryLimit() {
   if (cancellationBookingId || savedRecovery.hidden) return;
   const seconds = Math.max(0, Math.ceil((recoveryBlockedUntil - Date.now()) / 1000));
@@ -725,12 +726,13 @@ if (location.hash === "#my-tickets" || location.hash === "#recover-ticket") {
 o(".close-saved-tickets").addEventListener("click", () => ct.close());
 _.addEventListener("submit", async event => {
   event.preventDefault();
-  if (!ct.open || savedRecovery.hidden || !et() || recoveryButton.disabled) return;
+  if (!ct.open || savedRecovery.hidden || !et() || recoveryButton.disabled || recoveryPending) return;
   const bookingId = cancellationBookingId;
   const version = savedViewVersion;
   const email = o("#recover-email").value.trim();
   const trap = o("#recover-website").value;
   recoveryError.textContent = "";
+  recoveryPending = true;
   recoveryButton.disabled = true;
   try {
     if (bookingId) {
@@ -744,6 +746,7 @@ _.addEventListener("submit", async event => {
     } else {
       const response = await fetch("/api/tickets/recovery", {
         method: "POST",
+        signal: AbortSignal.timeout(45000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ eventId: a.id, email, trap }),
       });
@@ -751,10 +754,6 @@ _.addEventListener("submit", async event => {
       if (response.status === 429 && Number(result?.retryAfter) > 0) {
         recoveryBlockedUntil = Date.now() + Number(result.retryAfter) * 1000;
         if (ct.open && version === savedViewVersion) refreshRecoveryLimit();
-        return;
-      }
-      if (response.ok && result?.ok && result.notFound === true) {
-        if (ct.open && version === savedViewVersion) showSavedView("not-found");
         return;
       }
       if (!response.ok || !result?.requestId) throw new Error(result?.error || "Не удалось запросить код.");
@@ -780,10 +779,11 @@ _.addEventListener("submit", async event => {
     showSavedView("sent");
   } catch (failure) {
     if (ct.open && version === savedViewVersion) {
-      const detail = failure instanceof TypeError ? "" : failure.message;
+      const detail = failure instanceof TypeError || failure.name === "TimeoutError" ? "" : failure.message;
       systemMessage(recoveryError, "error", "Не удалось запросить письмо", detail || systemCopy.retry);
     }
   } finally {
+    recoveryPending = false;
     if (version === savedViewVersion) recoveryButton.disabled = !et() || (!bookingId && recoveryBlockedUntil > Date.now());
   }
 });

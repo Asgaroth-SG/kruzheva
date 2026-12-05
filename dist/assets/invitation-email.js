@@ -265,18 +265,20 @@ export function setupInvitationEmail(eventId) {
     try {
       const response = await fetch('/api/tickets/recovery', {
         method: action === 'confirm' ? 'PATCH' : 'POST',
+        signal: AbortSignal.timeout(45000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ requestId: current.requestId, ...(action === 'confirm' ? { code: code.value } : {}) }),
       });
       const result = await response.json().catch(() => null);
-      if (response.status === 429 && Number.isFinite(result?.retryAfter)) active.resendAfter = Date.now() + result.retryAfter * 1000;
-      if (!response.ok || !result?.ok) throw new Error(result?.error || systemCopy.retry);
       if (version !== revision || !dialog.open) return;
+      if (response.status === 429 && Number.isFinite(result?.retryAfter)) active.resendAfter = Date.now() + result.retryAfter * 1000;
+      if (!response.ok || !result?.ok || (action === 'confirm' && !Array.isArray(result.bookings)))
+        throw new Error(result?.error || systemCopy.retry);
       if (action === 'confirm') {
         recovery = null;
         active = null;
         clearInterval(timer);
-        current.onVerified(result.bookings || []);
+        await current.onVerified(result.bookings);
       } else {
         active.resendAfter = Date.now() + result.retryAfter * 1000;
         code.value = '';
@@ -285,7 +287,7 @@ export function setupInvitationEmail(eventId) {
     } catch (error) {
       if (version === revision && dialog.open) systemMessage(status, 'error',
         action === 'confirm' ? 'Не удалось подтвердить почту' : 'Не удалось отправить код',
-        error instanceof TypeError ? systemCopy.retry : error.message);
+        error instanceof TypeError || error.name === 'TimeoutError' ? systemCopy.retry : error.message);
     } finally {
       if (version === revision) { setBusy(false); if (dialog.open && recovery) code.focus(); }
     }

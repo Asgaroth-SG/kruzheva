@@ -80,6 +80,14 @@ const action = (data, name, extra = {}) => request('/api/bookings/checkout', 'PO
 }).then(result => result.body)
 const codeFor = data => mail.codes.findLast(entry => entry.email === data.ticket.email).code
 const seats = () => request('/api/public/seats?event=' + event.id, 'GET').then(result => result.body)
+async function recoverBookings(email) {
+  const started = await request('/api/tickets/recovery', 'POST', { eventId: event.id, email })
+  assert.equal(started.status, 200)
+  const code = mail.codes.findLast(entry => entry.email === email).code
+  const confirmed = await request('/api/tickets/recovery', 'PATCH', { requestId: started.body.requestId, code })
+  assert.equal(confirmed.status, 200)
+  return confirmed.body.bookings
+}
 const places = ['P-1-1', 'P-2-2', 'P-3-3', 'P-4-4']
 const first = booking(places, 'first@example.test')
 const second = booking([places[0], 'P-1-2'], 'second@example.test')
@@ -122,9 +130,7 @@ assert.equal(mail.tickets.length, 1)
 assert.equal((await seats()).reservations.length, 1)
 assert.equal(database.prepare('SELECT count(*) AS count FROM ticket_links').get().count, 4)
 
-const recover = await request('/api/tickets/email', 'POST', { email: current.ticket.email })
-assert.equal(recover.status, 200)
-assert.equal(mail.tickets.at(-1).entries.length, 4)
+assert.equal((await recoverBookings(current.ticket.email))[0].places.length, 4)
 assert.equal((await request('/api/bookings/cancellation-email', 'POST', {
   eventId: event.id, bookingId: current.ticket.id, email: current.ticket.email,
 })).status, 200)
@@ -168,8 +174,7 @@ assert.equal((await request('/api/admin/blocks', 'POST', {
 const locked = await start(booking([protectedSeat.id, legacySeat.id, 'P-1-4'], 'locked@example.test'))
 assert.deepEqual(locked.conflicts, [protectedSeat.id, legacySeat.id])
 assert.ok(!(await seats()).blocks.some(seat => seat.id === 'P-1-4'))
-assert.equal((await request('/api/tickets/email', 'POST', { email: 'legacy@example.test' })).status, 200)
-assert.equal(mail.tickets.at(-1).entries[0].record.bookingId, legacyId)
+assert.equal((await recoverBookings('legacy@example.test'))[0].id, legacyId)
 assert.equal((await request('/api/bookings/cancellation-email', 'POST', {
   eventId: event.id, bookingId: legacyId, email: 'legacy@example.test',
 })).status, 200)
@@ -245,9 +250,7 @@ const manual = booking(['P-1-7'], 'manual@example.test')
 delete manual.consent
 assert.equal((await request('/api/bookings', 'POST', manual, true)).body.result, 'closed')
 assert.equal((await request('/api/tickets/claim', 'POST', { token: lastTicketToken })).body.ticket.bookingId, lastBooking.ticket.id)
-const beforeSearch = mail.tickets.length
-await request('/api/tickets/email', 'POST', { email: lastBooking.ticket.email })
-assert.equal(mail.tickets.length, beforeSearch + 1)
+assert.equal((await recoverBookings(lastBooking.ticket.email))[0].id, lastBooking.ticket.id)
 const latest = mail.tickets.at(-1).entries[0]
 assert.equal((await request('/api/bookings/manage', 'POST', { token: latest.manageToken })).body.event.timing.endsAt, concertEnd)
 assert.equal((await request('/api/bookings/manage', 'DELETE', { token: latest.manageToken, seats: ['P-1-5'] })).body.cancelled[0].id, 'P-1-5')

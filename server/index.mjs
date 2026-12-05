@@ -251,6 +251,8 @@ const heldSeats = (eventId, now = Date.now()) => db.prepare(
 const deleteHold = (token) => db.prepare('DELETE FROM seat_holds WHERE token=?').run(token)
 const validHoldToken = (token) => typeof token === 'string' && /^[a-f0-9]{48}$/.test(token)
 const validVerificationToken = (token) => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
+const recoveryMailbox = /^[a-z0-9_!#$%&'*+/=?^`{|}~-]+(?:\.[a-z0-9_!#$%&'*+/=?^`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/
+const validRecoveryMailbox = email => email.length <= 254 && email.indexOf('@') <= 64 && recoveryMailbox.test(email)
 const requestIp = req => req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
 
 function createHold({ eventId, layout, seats }, ip, fixed = false) {
@@ -716,103 +718,92 @@ export const server = createServer(async (req, res) => {
       if (req.method === 'POST') {
         const { eventId, requestId, trap } = input
         if (trap) return send(res, 200, { ok: true })
-        let token = requestId
-        let previous = null
-        let email
-        if (token) {
-          if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return fail(res, 410, 'Код больше не действует. Запросите новый.')
-          previous = db.prepare('SELECT * FROM recovery_challenges WHERE token_hash=? AND expires_at>?').get(tokenHash(token), now)
-          if (!previous) return fail(res, 410, 'Код больше не действует. Запросите новый.')
-          if (previous.resend_after > now) return send(res, 429, { error: 'Новый код можно запросить позже.', retryAfter: Math.ceil((previous.resend_after - now) / 1000) })
-          email = previous.email
-        } else {
-          email = String(input.email || '').trim().toLowerCase()
-          if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 400, 'Проверьте адрес электронной почты.')
+        const resending = requestId !== undefined
+        if (resending && (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(requestId)))
+          return fail(res, 410, 'Код больше не действует. Запросите новый.')
+        const address = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
+        if (!resending) {
+          if (!validRecoveryMailbox(address))
+            return fail(res, 400, 'Проверьте адрес электронной почты.')
           if (typeof eventId !== 'string' || !publishedEvent(eventId)) return fail(res, 404, 'Событие недоступно.')
-          token = randomBytes(32).toString('base64url')
         }
-        const retryAfter = transaction(() => {
-          const wait = Math.max(rateLimitWait('recovery-code-ip', ip, 6, 1800000), rateLimitWait('recovery-code-address', email, 3, 1800000))
-          if (wait) return wait
-          consumeRateLimit('recovery-code-ip', ip, 6, 1800000)
-          consumeRateLimit('recovery-code-address', email, 3, 1800000)
-          return 0
+        const token = resending ? requestId : randomBytes(32).toString('base64url')
+        const hash = tokenHash(token)
+        const delivery = transaction(() => {
+          const previous = resending ? db.prepare('SELECT * FROM recovery_challenges WHERE token_hash=? AND expires_at>?').get(hash, now) : null
+          if (resending && !previous) return { expired: true }
+          if (previous?.resend_after > now) return { wait: Math.ceil((previous.resend_after - now) / 1000) }
+          const email = previous?.email ?? address
+          if (!validRecoveryMailbox(email)) return { expired: true }
+          const limits = [
+            ['recovery-code-ip', ip, 6, 1800000],
+            ['recovery-code-address', email, 3, 1800000],
+            ['recovery-code-cooldown', email, 1, 60000],
+            ['recovery-code-global', 'all', 300, 1800000],
+          ]
+          const wait = Math.max(...limits.map(args => rateLimitWait(...args)))
+          if (wait) return { wait }
+          for (const args of limits) consumeRateLimit(...args)
+          const lease = now + 60000
+          if (previous) db.prepare('UPDATE recovery_challenges SET resend_after=? WHERE token_hash=?').run(lease, hash)
+          return { email, previous, lease }
         })
-        if (retryAfter) return send(res, 429, { error: 'Слишком много запросов.', retryAfter })
-        if (!previous) {
-          const exists = db.prepare('SELECT value FROM reservations WHERE event_id=?').all(eventId)
-            .some(row => { const record = JSON.parse(row.value); return record.emailVerified !== false && record.email?.trim().toLowerCase() === email && record.places?.length; });
-          if (!exists) return send(res, 200, { ok: true, notFound: true });
-        }
+        if (delivery.expired) return fail(res, 410, 'Код больше не действует. Запросите новый.')
+        if (delivery.wait) return send(res, 429, { error: 'Слишком много запросов. Повторите позже.', retryAfter: delivery.wait })
+        const { email, previous, lease } = delivery
         let code, digest
         do {
           code = String(randomInt(1000000)).padStart(6, '0')
           digest = tokenHash(token + ':' + code + ':' + email)
         } while (digest === previous?.code_hash)
-        const expiresAt = now + 600000
-        const resendAfter = now + 60000
-        if (previous) {
-          db.prepare('UPDATE recovery_challenges SET code_hash=?,expires_at=?,resend_after=?,attempts=0 WHERE token_hash=?')
-            .run(digest, expiresAt, resendAfter, tokenHash(token))
-        } else {
-          db.prepare('INSERT INTO recovery_challenges VALUES (?,?,?,?,?,?,0)')
-            .run(tokenHash(token), eventId, email, digest, expiresAt, resendAfter)
-        }
         try {
           await sendEmailVerificationCode(email, code)
-          return send(res, 200, { ok: true, requestId: token, retryAfter: 60 })
-        } catch (error) {
-          if (previous) db.prepare('UPDATE recovery_challenges SET code_hash=?,expires_at=?,resend_after=?,attempts=? WHERE token_hash=?')
-            .run(previous.code_hash, previous.expires_at, previous.resend_after, previous.attempts, tokenHash(token))
-          else db.prepare('DELETE FROM recovery_challenges WHERE token_hash=?').run(tokenHash(token))
-          console.error('Recovery code email failed:', error)
+        } catch {
+          if (previous) db.prepare('UPDATE recovery_challenges SET resend_after=? WHERE token_hash=? AND resend_after=? AND code_hash=?')
+            .run(previous.resend_after, hash, lease, previous.code_hash)
+          console.error('Recovery code email failed')
           return fail(res, 503, 'Не удалось отправить код. Попробуйте позже.')
         }
+        const sentAt = Date.now()
+        if (previous) {
+          const result = db.prepare('UPDATE recovery_challenges SET code_hash=?,expires_at=?,resend_after=?,attempts=0 WHERE token_hash=? AND resend_after=? AND code_hash=?')
+            .run(digest, sentAt + 600000, sentAt + 60000, hash, lease, previous.code_hash)
+          if (!result.changes) return fail(res, 410, 'Код больше не действует. Запросите новый.')
+        } else {
+          db.prepare('INSERT INTO recovery_challenges VALUES (?,?,?,?,?,?,0)')
+            .run(hash, eventId, email, digest, sentAt + 600000, sentAt + 60000)
+        }
+        return send(res, 200, { ok: true, requestId: token, retryAfter: 60 })
       }
       const { requestId, code } = input
       if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(requestId) || typeof code !== 'string' || !/^\d{6}$/.test(code))
         return fail(res, 400, 'Введите шесть цифр из письма.')
-      if (consumeRateLimit('recovery-confirm-ip', ip, 20, 900000)) return fail(res, 429, 'Слишком много попыток. Попробуйте позже.')
-      const challenge = db.prepare('SELECT * FROM recovery_challenges WHERE token_hash=?').get(tokenHash(requestId))
-      if (!challenge || challenge.expires_at <= now) return fail(res, 410, 'Код больше не действует. Запросите новый.')
-      if (challenge.attempts >= 5) return fail(res, 429, 'Слишком много попыток. Запросите новый код позже.')
-      const digest = tokenHash(requestId + ':' + code + ':' + challenge.email)
-      if (!timingSafeEqual(Buffer.from(digest), Buffer.from(challenge.code_hash))) {
-        db.prepare('UPDATE recovery_challenges SET attempts=attempts+1 WHERE token_hash=?').run(tokenHash(requestId))
-        return fail(res, 400, 'Код не подошёл. Проверьте цифры из письма.')
-      }
-      db.prepare('DELETE FROM recovery_challenges WHERE token_hash=?').run(tokenHash(requestId))
-      const bookings = db.prepare('SELECT value FROM reservations WHERE event_id=?').all(challenge.event_id)
-        .map(row => JSON.parse(row.value))
-        .filter(record => record.emailVerified !== false && record.email?.trim().toLowerCase() === challenge.email && record.places?.length)
-        .slice(0, 10)
-        .map(({ id, guest, places, seatOrdinals }) => ({ id, guest, places, ...(seatOrdinals ? { seatOrdinals } : {}) }))
-      return send(res, 200, { ok: true, bookings })
+      const hash = tokenHash(requestId)
+      const result = transaction(() => {
+        if (consumeRateLimit('recovery-confirm-ip', ip, 20, 900000)) return 429
+        const challenge = db.prepare('SELECT * FROM recovery_challenges WHERE token_hash=?').get(hash)
+        if (!challenge || challenge.expires_at <= now) return 410
+        if (challenge.attempts >= 5) return 429
+        const digest = tokenHash(requestId + ':' + code + ':' + challenge.email)
+        if (!timingSafeEqual(Buffer.from(digest), Buffer.from(challenge.code_hash))) {
+          db.prepare('UPDATE recovery_challenges SET attempts=attempts+1 WHERE token_hash=?').run(hash)
+          return 400
+        }
+        db.prepare('DELETE FROM recovery_challenges WHERE token_hash=?').run(hash)
+        return db.prepare('SELECT value FROM reservations WHERE event_id=?').all(challenge.event_id)
+          .map(row => JSON.parse(row.value))
+          .filter(record => record.emailVerified !== false && record.email?.trim().toLowerCase() === challenge.email && record.places?.length)
+          .slice(0, 10)
+          .map(({ id, guest, places, seatOrdinals }) => ({ id, guest, places, ...(seatOrdinals ? { seatOrdinals } : {}) }))
+      })
+      if (result === 410) return fail(res, 410, 'Код больше не действует. Запросите новый.')
+      if (result === 429) return fail(res, 429, 'Слишком много попыток. Запросите новый код позже.')
+      if (result === 400) return fail(res, 400, 'Код не подошёл. Проверьте цифры из письма.')
+      return send(res, 200, { ok: true, bookings: result })
     }
     if (path === '/api/tickets/email' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка писем недоступна. Для помощи свяжитесь с организатором.')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      if (limited('email-ip', ip, 6, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
-      const { email, trap } = await body(req)
-      const normalizedEmail = String(email || '').trim().toLowerCase()
-      if (trap) return send(res, 200, { ok: true })
-      if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return fail(res, 400, 'Проверьте адрес электронной почты. Введите его в формате name@example.ru.')
-      if (limited('email-address', normalizedEmail, 3, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
-      const matches = db.prepare('SELECT event_id,value FROM reservations').all()
-        .map((row) => ({ eventId: row.event_id, record: JSON.parse(row.value) }))
-        .filter(({ eventId, record }) => record.emailVerified !== false && record.email?.trim().toLowerCase() === normalizedEmail && ticketEvent(eventId))
-        .slice(0, 10)
-      if (!matches.length) return send(res, 200, { ok: true })
-      const entries = []
-      try {
-        for (const { eventId, record } of matches) entries.push(...issueInvitations(ticketEvent(eventId), record))
-        await sendTicketMail(normalizedEmail, entries, true)
-        return send(res, 200, { ok: true })
-      } catch (error) {
-        revokeInvitations(entries)
-        console.error('Recovery email failed:', error)
-        return send(res, 200, { ok: true })
-      }
+      return fail(res, 410, 'Откройте раздел «Мои приглашения» на странице события и подтвердите почту.')
     }
     if (path === '/api/tickets/claim' && req.method === 'POST') {
       const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'

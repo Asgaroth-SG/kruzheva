@@ -28,7 +28,7 @@ async function initializePublicPage() {
         finishPageLoading();
       }
     }
-    await import("./booking-flow-v3.js?v=pinch-zoom-1");
+    await import("./booking-flow-v3.js?v=sec-04");
     hall.hidden = false;
   }
 }
