@@ -367,3 +367,34 @@
  .manage-booking-page .manage-header :is(#manage-event,#manage-concert-status):not([hidden]) { grid-column:1/-1; margin:0; }
  .manage-booking-page .manage-header #manage-event { color:#e4e5ef; font-size:13px; }
 }
+
+/* Final mobile polish: consistent toolbar and equal booking actions. */
+.manage-toolbar { display:contents; }
+.manage-selection-icon { display:none; }
+@media (max-width:760px) {
+ .manage-booking-page .manage-header { display:contents; }
+ .manage-booking-page .manage-toolbar {
+   position:sticky; top:0; z-index:5; display:grid;
+   grid-template-columns:20px minmax(0,1fr) 44px;
+   align-items:center; gap:8px; padding:10px 12px;
+   margin:0 -16px 16px; background:#171d3a; color:white;
+ }
+ .manage-booking-page .manage-header #manage-event:not([hidden]) {
+   color:var(--manage-muted,#555970); font-size:.88rem; line-height:1.45;
+   margin:0 0 16px;
+ }
+ .manage-booking-page .manage-header #manage-concert-status:not([hidden]) { margin:0 0 16px; }
+ .manage-booking-page:has(#manage-seats:not([hidden])) .manage-toolbar .eyebrow > svg { display:none; }
+ .manage-booking-page:has(#manage-seats:not([hidden])) .manage-toolbar .manage-selection-icon {
+   display:block; grid-column:1; grid-row:1; width:20px; height:20px;
+   fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+ }
+ .manage-booking-page .manage-toolbar h1 { grid-column:2; grid-row:1; }
+ .manage-booking-page .manage-toolbar .manage-mobile-close { grid-column:3; grid-row:1; }
+ #saved-tickets-dialog .saved-ticket-actions { align-items:stretch; }
+ #saved-tickets-dialog .saved-ticket-actions > :is(button,a) {
+   box-sizing:border-box; display:flex; align-items:center; justify-content:center;
+   align-self:stretch; min-height:48px; height:auto; margin:0; padding:8px 12px;
+   font-size:.875rem; line-height:1.3; white-space:normal;
+ }
+}
