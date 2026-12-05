@@ -51,6 +51,28 @@ footer.hidden = true
 panel.append(footer)
 footer.append(write, fallback)
 const status = root.querySelector('.support-chat-status')
+const submit = form.querySelector('[type=submit]')
+form.id = 'support-contact-form'
+submit.setAttribute('form', form.id)
+const submitFooter = document.createElement('div')
+submitFooter.className = 'support-chat-footer support-submit-footer'
+submitFooter.hidden = true
+panel.append(submitFooter)
+const limitNotice = document.createElement('p')
+limitNotice.className = 'support-limit-notice'
+limitNotice.hidden = true
+submitFooter.append(limitNotice)
+let blockedUntil = 0
+let sending = false
+function refreshSubmit() {
+  const seconds = Math.max(0, Math.ceil((blockedUntil - Date.now()) / 1000))
+  submit.disabled = sending || seconds > 0
+  if (!mobile.matches && seconds) { status.textContent = 'Повторная отправка через ' + Math.floor(seconds / 60) + ' мин. ' + String(seconds % 60).padStart(2,'0') + ' сек.'; status.dataset.limit = 'true' }
+  else if (status.dataset.limit) { status.replaceChildren(); delete status.dataset.limit }
+  limitNotice.hidden = !seconds
+  limitNotice.textContent = seconds ? 'Повторная отправка через ' + Math.floor(seconds / 60) + ' мин. ' + String(seconds % 60).padStart(2,'0') + ' сек.' : ''
+}
+setInterval(refreshSubmit, 1000)
 const errors = {name:'Укажите ваше имя.',email:'Проверьте адрес электронной почты.',message:'Введите сообщение.',consent:'Подтвердите согласие.'}
 form.noValidate = true
 function validateField(field) {
@@ -71,7 +93,7 @@ const greeting = root.querySelector('.support-chat-greeting')
 const back = document.createElement('button')
 back.type = 'button'
 back.className = 'support-chat-write support-chat-back'
-back.textContent = '← Вернуться к вопросам'
+back.textContent = 'Вернуться к вопросам'
 back.hidden = true
 form.before(back)
 const headBack = document.createElement('button')
@@ -96,6 +118,10 @@ function showScreen(screen) {
   write.hidden = !questions || !mailAvailable
   fallback.hidden = !questions || mailAvailable
   form.hidden = screen !== 'form'
+  submitFooter.hidden = screen !== 'form' || !mobile.matches
+  if (mobile.matches) submitFooter.append(submit)
+  else form.append(submit)
+  refreshSubmit()
   success.hidden = screen !== 'success'
   panel.dataset.screen = screen
   headBack.hidden = questions || (screen === 'success' && mobile.matches)
@@ -167,7 +193,7 @@ function configureOpen() {
   }
   headBack.hidden = panel.dataset.screen !== 'form' && (panel.dataset.screen !== 'success' || mobile.matches)
 }
-mobile.addEventListener('change', () => { if (!panel.hidden) configureOpen() })
+mobile.addEventListener('change', () => { showScreen(panel.dataset.screen || 'questions'); if (!panel.hidden) configureOpen() })
 panel.addEventListener('cancel', event => { event.preventDefault(); setOpen(false) })
 function setOpen(open, restoreFocus = true) {
   toggle.setAttribute('aria-expanded', String(open))
@@ -294,10 +320,11 @@ root.querySelectorAll('[data-topic]').forEach(button => button.addEventListener(
 write.addEventListener('click', () => { showScreen('form'); headBack.focus({preventScroll:true}) })
 form.addEventListener('submit', async event => {
   event.preventDefault()
+  if (sending || blockedUntil > Date.now()) return
   const invalid = [...form.elements].filter(field => errors[field.name] && !validateField(field))
   if (invalid.length) { invalid[0].focus({preventScroll:true}); revealField(); return }
-  const button = form.querySelector('[type=submit]')
-  button.disabled = true
+  sending = true
+  refreshSubmit()
   systemMessage(status, 'info', 'Отправляем сообщение', 'Подождите, пока завершится отправка.')
   try {
     const response = await fetch('/api/support', {
@@ -311,6 +338,12 @@ form.addEventListener('submit', async event => {
       }),
     })
     const result = await response.json().catch(() => null)
+    if (response.status === 429 && Number(result?.retryAfter) > 0) {
+      blockedUntil = Date.now() + Number(result.retryAfter) * 1000
+      status.replaceChildren()
+      refreshSubmit()
+      return
+    }
     if (!response.ok) {
       systemMessageFromText(status, 'error', result?.error || 'Не удалось отправить сообщение', systemCopy.retry)
       return
@@ -347,5 +380,5 @@ form.addEventListener('submit', async event => {
     showScreen('success')
     back.focus({preventScroll:true})
   } catch { systemMessage(status, 'error', 'Не удалось проверить результат отправки', systemCopy.retry) }
-  finally { button.disabled = false }
+  finally { sending = false; refreshSubmit() }
 })
