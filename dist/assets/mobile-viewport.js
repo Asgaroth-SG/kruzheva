@@ -1,9 +1,6 @@
 const viewport = window.visualViewport;
 function syncViewport() {
   const root = document.documentElement;
-  const height = viewport?.height ?? innerHeight;
-  const keyboard = Boolean(document.activeElement?.matches('input:not([type=checkbox]),textarea') && height < root.clientHeight - 100);
-  root.classList.toggle('support-keyboard-open', keyboard);
   root.style.setProperty('--visible-height', (viewport?.height ?? window.innerHeight) + 'px');
   root.style.setProperty('--visible-top', (viewport?.offsetTop ?? 0) + 'px');
   root.style.setProperty('--visible-bottom', Math.max(0, window.innerHeight - (viewport?.offsetTop ?? 0) - (viewport?.height ?? innerHeight)) + 'px');
@@ -20,7 +17,7 @@ function keepFocusedVisible() {
     if (!matchMedia('(max-width:760px)').matches) return;
     const field = document.activeElement;
     if (!field?.matches('input:not([type=checkbox]),textarea')) return;
-    const scroller = field.closest('.support-chat-body,.mobile-dialog-content,dialog[open]');
+    const scroller = field.closest('.mobile-dialog-content,dialog[open]:not(.support-chat-panel)');
     if (!scroller) return;
     const bounds = scroller.getBoundingClientRect();
     const rect = (field.closest('label') || field).getBoundingClientRect();
