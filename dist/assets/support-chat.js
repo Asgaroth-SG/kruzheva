@@ -45,6 +45,11 @@ const answer = root.querySelector('.support-chat-answer')
 const write = root.querySelector('.support-chat-write')
 const fallback = root.querySelector('.support-chat-fallback')
 const form = root.querySelector('.support-chat-form')
+const footer = document.createElement('div')
+footer.className = 'support-chat-footer'
+footer.hidden = true
+panel.append(footer)
+footer.append(write, fallback)
 const status = root.querySelector('.support-chat-status')
 showFormValidation(form, status, {
   name: 'Укажите ваше имя.',
@@ -69,6 +74,7 @@ function showScreen(screen) {
   const questions = screen === 'questions'
   greeting.hidden = !questions
   options.hidden = !questions
+  footer.hidden = !questions
   write.hidden = !questions || !mailAvailable
   fallback.hidden = !questions || mailAvailable
   form.hidden = screen !== 'form'
@@ -91,7 +97,7 @@ async function checkAvailability() {
     const data = await response.json()
     mailAvailable = Boolean(data.mailEnabled)
     showScreen('questions')
-  } catch { fallback.hidden = false }
+  } catch { showScreen('questions') }
 }
 
 function setOpen(open) {
@@ -240,12 +246,16 @@ form.addEventListener('submit', async event => {
     heading.textContent = 'Обращение принято'
     const reference = document.createElement('p')
     reference.className = 'support-chat-reference'
-    reference.textContent = 'Номер обращения: ' + result.reference
+    const label = document.createElement('span')
+    label.textContent = 'Номер обращения'
+    const number = document.createElement('strong')
+    number.textContent = result.reference
+    reference.append(label, number)
     const notice = document.createElement('div')
     success.append(heading, reference, notice)
     systemMessage(notice, result.confirmationSent ? 'success' : 'warning',
-      result.confirmationSent ? 'Письмо отправлено' : 'Сохраните номер обращения',
-      result.confirmationSent ? 'Письмо с номером обращения отправлено на вашу почту.'
+      result.confirmationSent ? 'Подтверждение отправлено на вашу почту' : 'Сохраните номер обращения',
+      result.confirmationSent ? ''
         : 'Не удалось отправить письмо с номером обращения. Сохраните номер, чтобы уточнить статус.')
     status.replaceChildren()
     showScreen('success')
