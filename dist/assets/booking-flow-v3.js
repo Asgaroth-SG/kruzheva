@@ -425,13 +425,16 @@ function showSavedView(view, { bookingId = null, selection = null, focus = true 
   recoveryButton.disabled = !et();
   recoveryError.textContent = "";
   savedMailResult.hidden = view !== "sent" && view !== "not-found";
+  savedMailResult.classList.toggle("saved-search-result", view === "not-found");
   if (view === "not-found") {
-    systemMessage(savedMailResult, "info", "Действующих приглашений нет", "На указанную почту не найдено действующих приглашений. Попробуйте указать другой адрес.");
+    savedMailResult.classList.remove("system-message");
+    delete savedMailResult.dataset.systemKind;
+    savedMailResult.replaceChildren(d("p", "saved-search-copy", "По указанному адресу электронной почты нет действующих приглашений."));
     const actions = d("div", "saved-ticket-actions saved-search-result-actions");
-    const retry = d("button", "btn", "Указать другую почту");
+    const retry = d("button", "gold-button", "Указать другой адрес");
     retry.type = "button";
     retry.addEventListener("click", () => showSavedView("form"));
-    const close = d("button", "btn", "Закрыть");
+    const close = d("button", "quiet-button", "Закрыть");
     close.type = "button";
     close.addEventListener("click", () => ct.close());
     actions.append(retry, close);
