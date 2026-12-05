@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="./assets/interface.css?v=1">
 <link rel="stylesheet" href="./assets/invitation-flow-ui.css?v=finished-notice">
 <link rel="stylesheet" href="./assets/public-skeleton.css?v=1">
-  <link rel="stylesheet" href="./assets/mobile-responsive.css?v=mobile-final-8">
+  <link rel="stylesheet" href="./assets/mobile-responsive.css?v=booking-mobile-1">
 </head>
 <body class="booking-page">
 <a class="skip-link" href="#content">К содержанию</a>
@@ -115,14 +115,14 @@
 <div id="seat-tip" class="seat-tip glass" role="tooltip" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <dialog class="booking-dialog glass" id="booking-dialog" aria-labelledby="dialog-title">
-  <div class="mobile-dialog-toolbar"><button class="close-dialog icon-button" type="button" aria-label="Закрыть окно"><i data-icon="close"></i></button></div><div class="mobile-dialog-content">
+  <div class="mobile-dialog-toolbar"><span class="mobile-booking-title" aria-hidden="true">Оформление приглашений</span><button class="close-dialog icon-button" type="button" aria-label="Закрыть окно"><i data-icon="close"></i></button></div><div class="mobile-dialog-content">
   <div id="booking-form-view">
     <header class="booking-step-header">
       <span class="eyebrow"><i data-icon="ticket"></i> Электронное приглашение</span>
       <h2 id="dialog-title">Оформление приглашений</h2>
     </header>
     <p id="form-seats"></p>
-    <form id="guest-form" method="post">
+    <form id="guest-form" method="post"><div class="guest-form-fields">
       <label for="guest-last-name">Фамилия</label><input id="guest-last-name" name="lastName" autocomplete="family-name" maxlength="50" placeholder="Фамилия" required>
       <label for="guest-first-name">Имя</label><input id="guest-first-name" name="firstName" autocomplete="given-name" maxlength="50" placeholder="Имя" required>
       <label for="guest-middle-name">Отчество (необязательно)</label><input id="guest-middle-name" name="middleName" autocomplete="additional-name" maxlength="50" placeholder="Отчество">
@@ -132,7 +132,7 @@
       <label class="consent-field"><input id="guest-consent" name="consent" type="checkbox" required><span>Согласен(на) на обработку персональных данных для оформления приглашения. <a href="./privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a></span></label>
       <p class="form-note">Демо-приглашение сформируется в вашем браузере.</p>
       <p id="booking-error" role="alert"></p>
-      <button class="gold-button checkout" type="submit" disabled>Оформить приглашения</button>
+      </div><div class="guest-form-footer"><button class="gold-button checkout" type="submit" disabled>Оформить приглашения</button></div>
     </form>
   </div>
   <div id="ticket-view" hidden>
