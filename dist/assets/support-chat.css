@@ -83,8 +83,12 @@
 .support-chat-form :is(input:not([type=checkbox]),textarea):focus { outline:2px solid #694c8d; outline-offset:0; box-shadow:none; }
 
 .support-chat-head-back { width:44px; height:44px; border:1px solid #ffffff55; border-radius:10px; background:transparent; color:white; font-size:28px; }
-.support-chat-panel[data-screen="form"] .support-chat-head { grid-template-columns:44px minmax(0,1fr) 44px; }
-.support-chat-panel[data-screen="form"] .support-chat-brand { display:none; }
+.support-chat-panel:is([data-screen="form"],[data-screen="success"]) .support-chat-head { grid-template-columns:44px minmax(0,1fr) 44px; }
+.support-chat-panel:is([data-screen="form"],[data-screen="success"]) .support-chat-brand { display:none; }
 .support-field-error { color:#a13e4e; font-size:13px; font-weight:400; }
 .support-chat-form [aria-invalid="true"] { border-color:#a13e4e; }
 .support-chat [hidden] { display:none !important; }
+
+.support-chat-head-back { display:grid; place-items:center; padding:0; }
+.support-chat-panel[data-screen="success"] .support-chat-head-copy small { display:none; }
+.support-chat .support-chat-form :is(input,textarea)[aria-invalid="true"]:focus { outline:2px solid #a13e4e; outline-offset:0; box-shadow:none; border-color:#a13e4e; }
