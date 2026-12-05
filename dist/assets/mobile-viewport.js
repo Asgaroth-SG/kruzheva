@@ -17,7 +17,7 @@ function keepFocusedVisible() {
     if (!matchMedia('(max-width:760px)').matches) return;
     const field = document.activeElement;
     if (!field?.matches('input:not([type=checkbox]),textarea')) return;
-    const scroller = field.closest('.mobile-dialog-content,dialog[open]:not(.support-chat-panel)');
+    const scroller = field.closest('.guest-form-fields,.saved-tickets-body,.mobile-dialog-content,dialog[open]:not(.support-chat-panel)');
     if (!scroller) return;
     const bounds = scroller.getBoundingClientRect();
     const rect = (field.closest('label') || field).getBoundingClientRect();
