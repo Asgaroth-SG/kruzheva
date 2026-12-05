@@ -166,11 +166,20 @@ function revealField() {
     else if (rect.top < bounds.top + 12) body.scrollTop -= bounds.top + 12 - rect.top
   })
 }
-function viewportChanged() { syncHelpViewport(); revealField() }
+let helpViewportFrame
+let helpViewportTimer
+function viewportChanged() {
+  syncHelpViewport()
+  cancelAnimationFrame(helpViewportFrame)
+  helpViewportFrame = requestAnimationFrame(() => { syncHelpViewport(); revealField() })
+  clearTimeout(helpViewportTimer)
+  helpViewportTimer = setTimeout(() => { syncHelpViewport(); revealField() }, 300)
+}
 viewport?.addEventListener('resize', viewportChanged)
 viewport?.addEventListener('scroll', viewportChanged)
 window.addEventListener('resize', viewportChanged)
-panel.addEventListener('focusin', revealField)
+panel.addEventListener('focusin', viewportChanged)
+panel.addEventListener('focusout', viewportChanged)
 function unlock() {
   if (!locked) return
   const saved = locked
