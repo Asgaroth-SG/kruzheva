@@ -427,7 +427,7 @@ function showSavedView(view, { bookingId = null, selection = null, focus = true 
   savedMailResult.hidden = view !== "sent" && view !== "not-found";
   if (view === "not-found") {
     systemMessage(savedMailResult, "info", "Действующих приглашений нет", "На указанную почту не найдено действующих приглашений. Попробуйте указать другой адрес.");
-    const actions = d("div", "saved-ticket-actions");
+    const actions = d("div", "saved-ticket-actions saved-search-result-actions");
     const retry = d("button", "btn", "Указать другую почту");
     retry.type = "button";
     retry.addEventListener("click", () => showSavedView("form"));
