@@ -59,3 +59,16 @@
 .support-chat-success { overflow-wrap:anywhere; margin-block:12px; }
 .support-chat-form textarea::placeholder { font-weight:400; }
 .support-chat-options .support-chat-answer { margin:0 0 4px; }
+
+/* Final support polish */
+.support-chat-option-arrow { transition:transform .18s ease; }
+.support-chat-options button[aria-expanded=true] .support-chat-option-arrow { transform:rotate(90deg); }
+.support-chat-answer p { margin-top:0; }
+.support-chat .support-chat-back:not(.support-chat-back-primary) { background:#fff; border-color:#dcd7e8; color:#443568; margin-bottom:12px; }
+.support-chat-form input:not([type=checkbox]), .support-chat-form textarea { font-weight:400 !important; }
+.support-chat-consent input { accent-color:#694c8d; }
+.support-chat-status:empty { display:none; }
+.support-chat-success h2 { font-size:21px; text-align:center; margin:0 0 12px; }
+.support-chat-reference { background:#f3f1f7; border-radius:9px; padding:12px; text-align:center; overflow-wrap:anywhere; }
+.support-chat-success { margin:0 0 12px; }
+@media(max-width:760px) { .support-chat .support-chat-panel:not([hidden]) { max-height:calc(var(--visible-height,100dvh) - 24px); } .support-chat-body { scroll-padding-block:12px; } .support-chat-actions a { min-height:44px; } }
