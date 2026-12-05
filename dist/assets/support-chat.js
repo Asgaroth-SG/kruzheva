@@ -7,7 +7,7 @@ root.innerHTML = `
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.5-.7L3 21l1.7-5A8.5 8.5 0 1 1 20 11.5Z"/><path d="M8 11h8M8 14h5"/></svg>
     <span>Помощь</span>
   </button>
-  <section class="support-chat-panel" id="support-chat-panel" role="dialog" aria-label="Помощь посетителям" hidden>
+  <dialog class="support-chat-panel" id="support-chat-panel" role="dialog" aria-label="Помощь посетителям" hidden>
     <div class="support-chat-head">
       <span class="support-chat-brand" aria-hidden="true"><img src="./assets/ensemble-logo-BrhCCwR8.webp" alt=""></span>
       <div class="support-chat-head-copy"><strong>Чем помочь?</strong><small>Концерт и приглашения</small></div>
@@ -35,7 +35,7 @@ root.innerHTML = `
         <button type="submit">Отправить сообщение</button>
       </form>
     </div>
-  </section>`
+  </dialog>`
 document.body.append(root)
 
 const toggle = root.querySelector('.support-chat-toggle')
@@ -99,7 +99,7 @@ function showScreen(screen) {
   success.hidden = screen !== 'success'
   panel.dataset.screen = screen
   headBack.hidden = questions || (screen === 'success' && mobile.matches)
-  root.querySelector('.support-chat-head-copy strong').textContent = questions ? 'Чем помочь?' : 'Написать организатору'
+  root.querySelector('.support-chat-head-copy strong').textContent = questions ? 'Чем помочь?' : screen === 'success' && mobile.matches ? 'Обращение отправлено' : 'Написать организатору'
   back.hidden = screen !== 'success'
   back.classList.toggle('support-chat-back-primary', screen === 'success')
   if (screen === 'success') success.after(back)
@@ -123,37 +123,66 @@ async function checkAvailability() {
 
 const mobile = matchMedia('(max-width:760px)')
 let locked = null
-function syncModal() {
-  const active = mobile.matches && !panel.hidden
-  if (active && !locked) {
-    locked = { x:scrollX, y:scrollY, nodes:[] }
-    for (const node of document.body.children) {
-      if (node === root || node.inert || node.matches('script,style,link')) continue
-      node.inert = true
-      locked.nodes.push(node)
-    }
-    document.documentElement.style.setProperty('--support-scroll-y', -locked.y + 'px')
+const viewport = window.visualViewport
+const body = panel.querySelector('.support-chat-body')
+function syncHelpViewport() {
+  if (!mobile.matches || !panel.open) return
+  panel.style.setProperty('--help-height', (viewport?.height ?? innerHeight) + 'px')
+  panel.style.setProperty('--help-top', (viewport?.offsetTop ?? 0) + 'px')
+}
+function revealField() {
+  requestAnimationFrame(() => {
+    const field = document.activeElement
+    if (!mobile.matches || !panel.open || !form.contains(field) || !field.matches('input,textarea')) return
+    const rect = (field.closest('label') || field).getBoundingClientRect()
+    const bounds = body.getBoundingClientRect()
+    if (rect.bottom > bounds.bottom - 12) body.scrollTop += rect.bottom - bounds.bottom + 12
+    else if (rect.top < bounds.top + 12) body.scrollTop -= bounds.top + 12 - rect.top
+  })
+}
+function viewportChanged() { syncHelpViewport(); revealField() }
+viewport?.addEventListener('resize', viewportChanged)
+viewport?.addEventListener('scroll', viewportChanged)
+window.addEventListener('resize', viewportChanged)
+panel.addEventListener('focusin', revealField)
+function unlock() {
+  if (!locked) return
+  const saved = locked
+  locked = null
+  document.documentElement.classList.remove('support-modal-open')
+  window.scrollTo(saved.x,saved.y)
+}
+function configureOpen() {
+  if (panel.open) panel.close()
+  if (mobile.matches) {
+    if (!locked) locked = {x:scrollX,y:scrollY}
     document.documentElement.classList.add('support-modal-open')
+    panel.showModal()
     panel.setAttribute('aria-modal','true')
-  } else if (!active && locked) {
-    const saved = locked
-    locked = null
-    document.documentElement.classList.remove('support-modal-open')
-    document.documentElement.style.removeProperty('--support-scroll-y')
-    saved.nodes.forEach(node => { node.inert = false })
+    syncHelpViewport()
+  } else {
+    unlock()
+    panel.show()
     panel.removeAttribute('aria-modal')
-    window.scrollTo(saved.x,saved.y)
   }
   headBack.hidden = panel.dataset.screen !== 'form' && (panel.dataset.screen !== 'success' || mobile.matches)
 }
-mobile.addEventListener('change',syncModal)
+mobile.addEventListener('change', () => { if (!panel.hidden) configureOpen() })
+panel.addEventListener('cancel', event => { event.preventDefault(); setOpen(false) })
 function setOpen(open, restoreFocus = true) {
-  panel.hidden = !open
   toggle.setAttribute('aria-expanded', String(open))
   toggle.setAttribute('aria-label', open ? 'Закрыть помощь' : 'Открыть помощь')
-  syncModal()
-  if (open) { checkAvailability(); close.focus({preventScroll:true}) }
-  else if (restoreFocus) toggle.focus({preventScroll:true})
+  if (open) {
+    panel.hidden = false
+    configureOpen()
+    checkAvailability()
+    close.focus({preventScroll:true})
+  } else {
+    if (panel.open) panel.close()
+    panel.hidden = true
+    unlock()
+    if (restoreFocus) toggle.focus({preventScroll:true})
+  }
 }
 
 toggle.addEventListener('click', () => setOpen(panel.hidden))
@@ -262,11 +291,11 @@ root.querySelectorAll('[data-topic]').forEach(button => button.addEventListener(
   answer.scrollIntoView({ block: 'nearest' })
 }))
 
-write.addEventListener('click', () => { showScreen('form'); headBack.focus() })
+write.addEventListener('click', () => { showScreen('form'); headBack.focus({preventScroll:true}) })
 form.addEventListener('submit', async event => {
   event.preventDefault()
   const invalid = [...form.elements].filter(field => errors[field.name] && !validateField(field))
-  if (invalid.length) { invalid[0].focus(); return }
+  if (invalid.length) { invalid[0].focus({preventScroll:true}); revealField(); return }
   const button = form.querySelector('[type=submit]')
   button.disabled = true
   systemMessage(status, 'info', 'Отправляем сообщение', 'Подождите, пока завершится отправка.')
@@ -316,7 +345,7 @@ form.addEventListener('submit', async event => {
         : 'Не удалось отправить письмо с номером обращения. Сохраните номер, чтобы уточнить статус.')
     status.replaceChildren()
     showScreen('success')
-    back.focus()
+    back.focus({preventScroll:true})
   } catch { systemMessage(status, 'error', 'Не удалось проверить результат отправки', systemCopy.retry) }
   finally { button.disabled = false }
 })
