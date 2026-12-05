@@ -391,10 +391,12 @@ function showSavedView(view, { bookingId = null, selection = null, focus = true 
   const empty = list && !hasSaved;
   const verify = view === "verify";
   savedTitle.textContent = list ? "Мои приглашения"
+    : view === "not-found" ? "Приглашения не найдены"
     : view === "sent" ? systemCopy.checkMail
     : verify ? "Подтвердите почту"
     : bookingId ? "Получить ссылку для отмены" : "Найти приглашения";
   const [icon, label] = list ? ["ticket", hasSaved ? "На этом устройстве" : "Электронные приглашения"]
+    : view === "not-found" ? ["search", "Результат поиска"]
     : view === "sent" ? ["mail", "Электронная почта"]
     : verify ? ["mail", selection.tickets.length === 1 ? "Отмена приглашения" : "Отмена приглашений"]
     : bookingId ? ["link", "Отмена приглашений"]
@@ -422,7 +424,19 @@ function showSavedView(view, { bookingId = null, selection = null, focus = true 
   recoveryButton.textContent = bookingId ? "Отправить ссылку" : "Получить код";
   recoveryButton.disabled = !et();
   recoveryError.textContent = "";
-  savedMailResult.hidden = view !== "sent";
+  savedMailResult.hidden = view !== "sent" && view !== "not-found";
+  if (view === "not-found") {
+    systemMessage(savedMailResult, "info", "Действующих приглашений нет", "На указанную почту не найдено действующих приглашений. Попробуйте указать другой адрес.");
+    const actions = d("div", "saved-ticket-actions");
+    const retry = d("button", "btn", "Указать другую почту");
+    retry.type = "button";
+    retry.addEventListener("click", () => showSavedView("form"));
+    const close = d("button", "btn", "Закрыть");
+    close.type = "button";
+    close.addEventListener("click", () => ct.close());
+    actions.append(retry, close);
+    savedMailResult.append(actions);
+  }
   if (focus) savedTitle.focus();
 }
 
@@ -627,7 +641,7 @@ _.addEventListener("submit", async event => {
         await renderSavedBookings();
         if (!k.open) return;
         k.close();
-        showSavedView("list", { focus: false });
+        showSavedView(bookings.length === 0 ? "not-found" : "list", { focus: false });
         ct.showModal();
         savedTitle.focus();
       });
