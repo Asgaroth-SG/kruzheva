@@ -166,31 +166,6 @@ function revealField() {
     else if (rect.top < bounds.top + 12) body.scrollTop -= bounds.top + 12 - rect.top
   })
 }
-// Opt-in geometry diagnostics; no form values or personal data collected.
-if (new URLSearchParams(location.search).has('helpdebug')) {
-  const debug = document.createElement('pre')
-  debug.setAttribute('aria-hidden','true')
-  debug.style.cssText = 'position:fixed;left:4px;top:4px;z-index:2147483647;margin:0;padding:5px;background:#111e;color:#fff;font:10px/1.2 monospace;pointer-events:none;white-space:pre-wrap;max-width:95vw'
-  panel.append(debug)
-  const measure = el => {
-    const r = el.getBoundingClientRect(), s = getComputedStyle(el)
-    return [r.top,r.bottom,r.height].map(Math.round).join('/') + ' h=' + s.height + ' d=' + s.display
-  }
-  setInterval(() => {
-    if (!panel.open) return
-    const s = getComputedStyle(panel)
-    debug.textContent = [
-      'inner=' + innerHeight + ' client=' + document.documentElement.clientHeight + ' DPR=' + devicePixelRatio,
-      'VV h=' + Math.round(viewport?.height ?? 0) + ' top=' + Math.round(viewport?.offsetTop ?? 0) + ' scale=' + viewport?.scale,
-      'panel ' + measure(panel),
-      'grid=' + s.gridTemplateRows + ' padding=' + s.padding,
-      'body ' + measure(body) + ' scroll=' + body.scrollTop,
-      'footer ' + measure(submitFooter),
-      'button ' + measure(submit)
-    ].join('\n')
-  }, 250)
-}
-
 let helpViewportFrame
 let helpViewportTimer
 function viewportChanged() {
