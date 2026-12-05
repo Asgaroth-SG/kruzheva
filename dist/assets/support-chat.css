@@ -92,3 +92,5 @@
 .support-chat-head-back { display:grid; place-items:center; padding:0; }
 .support-chat-panel[data-screen="success"] .support-chat-head-copy small { display:none; }
 .support-chat .support-chat-form :is(input,textarea)[aria-invalid="true"]:focus { outline:2px solid #a13e4e; outline-offset:0; box-shadow:none; border-color:#a13e4e; }
+
+.support-success-mark { display:none; }
