@@ -370,6 +370,21 @@ let cancellationBookingId = null;
 let cancellationSelection = null;
 let savedView = "list";
 let savedViewVersion = 0;
+let recoveryBlockedUntil = 0;
+function refreshRecoveryLimit() {
+  if (cancellationBookingId || savedRecovery.hidden) return;
+  const seconds = Math.max(0, Math.ceil((recoveryBlockedUntil - Date.now()) / 1000));
+  if (seconds) {
+    recoveryButton.disabled = true;
+    const time = Math.floor(seconds / 60) + " мин. " + String(seconds % 60).padStart(2, "0") + " сек.";
+    systemMessage(recoveryError, "warning", "Слишком много запросов", "Повторить поиск можно через " + time + ".");
+  } else if (recoveryBlockedUntil) {
+    recoveryBlockedUntil = 0;
+    recoveryError.replaceChildren();
+    recoveryButton.disabled = !et();
+  }
+}
+setInterval(refreshRecoveryLimit, 1000);
 showFormValidation(_, o("#recover-ticket-error"), {
   email: "Укажите адрес электронной почты, который использовали при оформлении приглашения.",
 });
@@ -421,9 +436,10 @@ function showSavedView(view, { bookingId = null, selection = null, focus = true 
   savedRecoveryCopy.textContent = bookingId
     ? "Введите адрес почты, который указали при оформлении. По ссылке из письма вы сможете выбрать места для отмены."
     : savedRecoveryDefaultCopy;
-  recoveryButton.textContent = bookingId ? "Отправить ссылку" : "Получить код";
+  recoveryButton.textContent = bookingId ? "Отправить ссылку" : "Найти приглашения";
   recoveryButton.disabled = !et();
   recoveryError.textContent = "";
+  refreshRecoveryLimit();
   savedMailResult.hidden = view !== "sent" && view !== "not-found";
   savedMailResult.classList.toggle("saved-search-result", view === "not-found");
   if (view === "not-found") {
@@ -633,6 +649,11 @@ _.addEventListener("submit", async event => {
         body: JSON.stringify({ eventId: a.id, email, trap }),
       });
       const result = await response.json().catch(() => null);
+      if (response.status === 429 && Number(result?.retryAfter) > 0) {
+        recoveryBlockedUntil = Date.now() + Number(result.retryAfter) * 1000;
+        if (ct.open && version === savedViewVersion) refreshRecoveryLimit();
+        return;
+      }
       if (response.ok && result?.ok && result.notFound === true) {
         if (ct.open && version === savedViewVersion) showSavedView("not-found");
         return;
@@ -664,7 +685,7 @@ _.addEventListener("submit", async event => {
       systemMessage(recoveryError, "error", "Не удалось запросить письмо", detail || systemCopy.retry);
     }
   } finally {
-    if (version === savedViewVersion) recoveryButton.disabled = false;
+    if (version === savedViewVersion) recoveryButton.disabled = !et() || (!bookingId && recoveryBlockedUntil > Date.now());
   }
 });
 ot.addEventListener("submit",async t=>{if(t.preventDefault(),U.disabled||bookingClosed)return;const e=o("#guest-consent");if(!e.reportValidity())return;if(o("#guest-website").value||Date.now()-xt<1200){bookingNotice("Оформление пока недоступно. Подождите несколько секунд и попробуйте ещё раз.", "warning");return}let n=[];try{n=JSON.parse(localStorage.getItem(mt)||"[]").filter(r=>Date.now()-r<6e5)}catch{}if(n.length>=6){bookingNotice("Слишком много попыток оформления. Попробуйте позже.", "warning");return}const s=[V,D,tt].map(r=>r.value.trim());for(let r=0;r<s.length;r++)if(s[r]&&!/^[\p{L}][\p{L} '-]{1,49}$/u.test(s[r])){const B=[V,D,tt][r];B.setCustomValidity("Укажите имя буквами."),B.reportValidity();return}const[i,c,u]=s;if(!i||!c){(i?D:V).reportValidity();return}const m=s.filter(Boolean).join(" "),f=formatGuestPhone(G.value),p=H.value.trim();G.value=f;const phoneDigits=f.replace(/\D/g,"");if(!/^\+?[0-9 ()-]{10,35}$/.test(f)||!/^\d{10,15}$/.test(phoneDigits)||(f.startsWith("+7")&&phoneDigits.length!==11)){G.setCustomValidity("Проверьте номер телефона."),G.reportValidity();return}if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p)){H.setCustomValidity("Проверьте адрес почты."),H.reportValidity();return}const h=l.size;if(W(),l.size!==h||h===0){updateBookingSummary(),bookingNotice("Место уже недоступно. Выберите другое", "warning");return}let g;try{g=Kt(m,[...l.values()]),Object.assign(g,{lastName:i,firstName:c,middleName:u,phone:f,email:p}),g.consent=e.checked,g.trap=o("#guest-website").value}catch{bookingNotice("Не удалось подготовить приглашения. Попробуйте ещё раз.");return}if(a){
