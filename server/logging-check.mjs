@@ -134,7 +134,8 @@ if (process.argv[2] !== 'fixture') {
   })
   const { server, database } = await import('./index.mjs')
   if (!server.listening) await once(server, 'listening')
-  const workspace = JSON.stringify({ events: [{ id: 'concert', published: { id: 'concert' } }], venues: [] })
+  const venue = { id: 'venue', name: 'Synthetic hall', sections: [{ key: 'P', name: 'Партер', rows: 1, width: 2 }] }
+  const workspace = JSON.stringify({ events: [{ id: 'concert', published: { id: 'concert', venue } }], venues: [venue] })
   const saveWorkspace = database.prepare('UPDATE workspace SET value=?')
   saveWorkspace.run(workspace)
   const booking = JSON.stringify({ id: 'fixture', guest: secrets.name, email: secrets.email, phone: secrets.phone, places: [{ id: 'P-1-2' }] })
@@ -197,15 +198,16 @@ if (process.argv[2] !== 'fixture') {
     })
     assert.equal(login.status, 200)
     const cookie = login.headers.get('set-cookie').split(';')[0]
-    const imported = await fetch(origin + '/api/admin/import', {
-      method: 'POST', headers: { ...headers, Cookie: cookie },
+    database.exec("CREATE TRIGGER reject_update BEFORE UPDATE ON workspace BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END")
+    const updated = await fetch(origin + '/api/admin/workspace', {
+      method: 'PUT', headers: { ...headers, Cookie: cookie },
       body: JSON.stringify({
-        workspace: { events: [{ id: 'concert', title: 'Synthetic concert' }], venues: [{ id: 'venue', sections: [] }] },
-        bookings: { concert: [{ id: 'duplicate' }, { id: 'duplicate' }] }, blocks: {},
+        workspace: { events: [{ id: 'concert', title: 'Synthetic concert', published: { id: 'concert', venue } }], venues: [venue] },
+        revision: 0,
       }),
     })
-    assert.equal(imported.status, 500)
-    assert.deepEqual(await imported.json(), { error: 'Сервис временно недоступен. Попробуйте позже.' })
+    assert.equal(updated.status, 500)
+    assert.deepEqual(await updated.json(), { error: 'Сервис временно недоступен. Попробуйте позже.' })
     assert.equal(database.prepare('SELECT value FROM workspace WHERE id=1').get().value, workspace)
     assert.equal(database.prepare('SELECT value FROM reservations WHERE id=?').get('fixture').value, booking)
     closeSync(2)

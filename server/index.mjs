@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_EVENT_TIME_ZONE, eventEndError, getBookingDeadline, getEventStatus, getEventTiming } from '../dist/assets/event-status.js'
 import { mailEnabled, sendTicketMail, sendSupportMail, sendSupportConfirmation, sendCancellationMail, sendEmailVerificationCode } from './mailer.mjs'
 import { logMailFailure, logRequestFailure, logStarted } from './logger.mjs'
+import { compareLayouts, publishedLayoutIsValid, sameSeat, seatMap } from './hall-layout.mjs'
 
 const port = Number(process.env.PORT || 3000)
 const databasePath = process.env.DB_PATH || './data/kruzheva.sqlite'
@@ -189,17 +190,6 @@ function setMailStatus(eventId, reservationId, status) {
   if (status === 'sent') record.mailSentAt = new Date().toISOString()
   db.prepare('UPDATE reservations SET value=? WHERE event_id=? AND id=?').run(JSON.stringify(record), eventId, reservationId)
 }
-function seatMap(venue) {
-  const seats = new Map()
-  for (const section of venue.sections) {
-    const rows = section.rowLayout?.length ? section.rowLayout : Array.from({ length: section.rows }, (_, index) => ({ label: index + 1, groups: [section.width] }))
-    for (const row of rows) for (let number = 1; number <= row.groups.reduce((sum, group) => sum + group, 0); number++) {
-      const seat = { id: `${section.key}-${row.label}-${number}`, section: section.name, row: row.label, number }
-      seats.set(seat.id, seat)
-    }
-  }
-  return seats
-}
 const send = (res, status, value, headers = {}) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers })
   res.end(JSON.stringify(value))
@@ -365,7 +355,9 @@ async function confirmPendingInvitation(id, token, code, requestId) {
     const ids = new Set(state.places.map(place => place.id))
     const blocked = rowsByEvent('blocks', row.event_id)
     const taken = rowsByEvent('reservations', row.event_id)
-    if (!event?.venue || layoutKey(event.venue) !== row.layout || blocked.some(place => ids.has(place.id)) ||
+    const seats = event?.venue && seatMap(event.venue)
+    if (!seats || layoutKey(event.venue) !== row.layout || state.places.some(place => !sameSeat(place, seats.get(place.id))) ||
+        blocked.some(place => ids.has(place.id)) ||
         taken.some(record => record.id === id || record.places.some(place => ids.has(place.id)))) {
       deleteHold(row.hold_token)
       return expiredInvitation
@@ -404,7 +396,9 @@ function renewHold(token) {
 function validateWorkspace(workspace) {
   if (!workspace || !Array.isArray(workspace.events) || !Array.isArray(workspace.venues) || !workspace.venues.length || !workspace.events.length) throw new PublicHttpError(400, 'Некорректные данные событий или площадок.')
   if (workspace.events.length > 100 || workspace.venues.length > 100) throw new PublicHttpError(400, 'Слишком много событий или площадок.')
-  if (workspace.events.some((event) => typeof event.id !== 'string' || !event.id || typeof event.title !== 'string') || workspace.venues.some((venue) => typeof venue.id !== 'string' || !venue.id || !Array.isArray(venue.sections))) throw new PublicHttpError(400, 'Некорректная структура данных.')
+  if (workspace.events.some((event) => !event || typeof event.id !== 'string' || !event.id || typeof event.title !== 'string') || workspace.venues.some((venue) => !venue || typeof venue.id !== 'string' || !venue.id || !Array.isArray(venue.sections))) throw new PublicHttpError(400, 'Некорректная структура данных.')
+  if (new Set(workspace.events.map(event => event.id)).size !== workspace.events.length)
+    throw new PublicHttpError(400, 'Идентификаторы событий должны быть уникальными.')
   for (const event of workspace.events) {
     for (const version of [event, event.published].filter(Boolean)) {
       const error = eventEndError(version, eventTimeZone)
@@ -412,6 +406,71 @@ function validateWorkspace(workspace) {
     }
   }
 }
+const layoutConflictMessage = 'Не удалось опубликовать схему зала. Сохраните места, на которые оформлены приглашения, которые удерживают зрители или которые закрыты организатором, и повторите публикацию.'
+const invalidLayoutMessage = 'Проверьте опубликованную схему зала: секторы, ряды и места должны быть корректными и уникальными.'
+const maxLayoutConflicts = 8
+
+function checkPublication(current, workspace, now) {
+  const previous = new Map(current.events.map(event => [event.id, event.published?.venue]))
+  const next = new Map(workspace.events.map(event => [event.id, event.published?.venue]))
+  const changes = []
+  const conflicts = new Map()
+  for (const [id, before] of previous) {
+    const after = next.get(id)
+    if (JSON.stringify(before) === JSON.stringify(after) && next.has(id)) continue
+    const { previous: seats, preserves } = compareLayouts(before, after)
+    const addConflict = (seatId, reason, place = seats.get(seatId)) => {
+      const key = JSON.stringify([id, reason, seatId])
+      if (conflicts.has(key)) return
+      conflicts.set(key, {
+        reason,
+        ...(place && { sector: String(place.section).slice(0, 100), row: String(place.row).slice(0, 40), number: String(place.number).slice(0, 20) }),
+      })
+    }
+    for (const booking of rowsByEvent('reservations', id)) {
+      for (const place of booking.places) {
+        if (!preserves(place.id) || !sameSeat(place, seats.get(place.id))) addConflict(place.id, 'booked')
+      }
+    }
+    for (const place of rowsByEvent('blocks', id)) {
+      if (!preserves(place.id)) addConflict(place.id, 'blocked')
+    }
+    for (const hold of heldSeats(id, now)) {
+      if (!preserves(hold.id)) addConflict(hold.id, 'held')
+    }
+    if (before && after && seats.size) {
+      const oldLayout = layoutKey(before)
+      const newLayout = layoutKey(after)
+      if (oldLayout !== newLayout) changes.push({ id, oldLayout, newLayout })
+    }
+  }
+  return { changes, conflicts: [...conflicts.values()] }
+}
+
+function validatePublishedLayouts(workspace, current) {
+  const previous = new Map(current?.events.map(event => [event.id, event.published?.venue]))
+  for (const event of workspace.events) {
+    const published = event.published
+    if (!published) continue
+    if (published.id !== event.id || !published.venue || (JSON.stringify(previous.get(event.id)) !== JSON.stringify(published.venue) &&
+        !publishedLayoutIsValid(published.venue))) throw new PublicHttpError(400, invalidLayoutMessage)
+  }
+}
+
+function validateBackupPlaces(workspace, bookings, blocks) {
+  const published = new Map(workspace.events.filter(event => event.published).map(event => [event.id, seatMap(event.published.venue)]))
+  for (const [recordsByEvent, isBooking] of [[bookings, true], [blocks, false]]) {
+    for (const [id, records] of Object.entries(recordsByEvent)) {
+      const seats = published.get(id)
+      if (!Array.isArray(records) || records.some(record => {
+        if (!record || typeof record.id !== 'string') return true
+        const places = isBooking ? record.places : [record]
+        return !Array.isArray(places) || places.some(place => !sameSeat(place, seats?.get(place?.id)))
+      })) throw new PublicHttpError(400, 'В резервной копии есть места, не соответствующие опубликованной схеме.')
+    }
+  }
+}
+
 function publicState() {
   const { workspace, revision } = readWorkspace()
   const now = Date.now()
@@ -437,9 +496,10 @@ function adminState() { return { ...readWorkspace(), eventTimeZone, reservations
 
 export const server = createServer(async (req, res) => {
   const correlationId = randomUUID()
+  let path
   try {
     const url = new URL(req.url, siteOrigin)
-    const path = url.pathname
+    path = url.pathname
     if (!path.startsWith('/api/')) return fail(res, 404, 'Не найдено.')
     if (req.method !== 'GET' && req.headers.origin !== siteOrigin) return fail(res, 403, 'Неверный источник запроса.')
     if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true })
@@ -861,19 +921,28 @@ export const server = createServer(async (req, res) => {
       const result = transaction(() => {
         const current = readWorkspace()
         if (current.revision !== data.revision) return null
-        db.prepare('UPDATE workspace SET revision=?, value=? WHERE id=1').run(current.revision + 1, JSON.stringify(data.workspace))
-        const ids = data.workspace.events.map((event) => event.id)
-        for (const row of db.prepare('SELECT DISTINCT event_id FROM reservations UNION SELECT DISTINCT event_id FROM blocks').all()) {
-          if (!ids.includes(row.event_id)) {
-            db.prepare('DELETE FROM reservations WHERE event_id=?').run(row.event_id)
-            db.prepare('DELETE FROM blocks WHERE event_id=?').run(row.event_id)
-            db.prepare('DELETE FROM ticket_links WHERE event_id=?').run(row.event_id)
-            db.prepare('DELETE FROM booking_links WHERE event_id=?').run(row.event_id)
-          }
+        validatePublishedLayouts(data.workspace, current.workspace)
+        const now = Date.now()
+        const { changes, conflicts } = checkPublication(current.workspace, data.workspace, now)
+        if (conflicts.length) {
+          const visible = conflicts.slice(0, maxLayoutConflicts)
+          const more = conflicts.length > visible.length
+          const reasons = { booked: 'оформлено приглашение', held: 'место удерживается', blocked: 'место закрыто' }
+          const places = visible.filter(place => place.sector).map(place =>
+            `${place.sector}, ряд ${place.row}, место ${place.number} — ${reasons[place.reason]}.`)
+          const error = [layoutConflictMessage, ...places, more ? 'Есть и другие затронутые места.' : ''].filter(Boolean).join(' ')
+          return { code: 'HALL_LAYOUT_CONFLICT', error, conflicts: visible, more }
         }
+        // Compatible changes may alter the full layout key; keep only matching, active checkouts valid.
+        const updateCheckout = db.prepare(`UPDATE pending_invitations SET layout=? WHERE event_id=? AND layout=? AND issued=0
+          AND EXISTS (SELECT 1 FROM seat_holds WHERE event_id=pending_invitations.event_id
+            AND token=pending_invitations.hold_token AND expires_at>?)`)
+        for (const { id, oldLayout, newLayout } of changes) updateCheckout.run(newLayout, id, oldLayout, now)
+        db.prepare('UPDATE workspace SET revision=?, value=? WHERE id=1').run(current.revision + 1, JSON.stringify(data.workspace))
         return { revision: current.revision + 1, workspace: data.workspace }
       })
-      return result ? send(res, 200, result) : fail(res, 409, 'Данные изменились в другой вкладке. Обновите страницу.')
+      if (!result) return fail(res, 409, 'Данные изменились в другой вкладке. Обновите страницу.')
+      return send(res, result.code ? 409 : 200, result)
     }
     if (path === '/api/admin/blocks' && req.method === 'POST') {
       const { eventId, layout, places, reason } = await body(req)
@@ -932,7 +1001,11 @@ export const server = createServer(async (req, res) => {
       const data = await body(req)
       validateWorkspace(data.workspace)
       if (!data.bookings || !data.blocks || typeof data.bookings !== 'object' || typeof data.blocks !== 'object') return fail(res, 400, 'Некорректная резервная копия.')
-      transaction(() => {
+      const imported = transaction(() => {
+        if (db.prepare('SELECT 1 FROM reservations LIMIT 1').get() ||
+            db.prepare('SELECT 1 FROM seat_holds WHERE expires_at>? LIMIT 1').get(Date.now())) return false
+        validatePublishedLayouts(data.workspace)
+        validateBackupPlaces(data.workspace, data.bookings, data.blocks)
         db.prepare('DELETE FROM reservations').run()
         db.prepare('DELETE FROM blocks').run()
         db.prepare('DELETE FROM ticket_links').run()
@@ -944,12 +1017,20 @@ export const server = createServer(async (req, res) => {
         for (const [eventId, records] of Object.entries(data.blocks)) for (const record of records) blockInsert.run(eventId, record.id, JSON.stringify(record))
         const revision = readWorkspace().revision + 1
         db.prepare('UPDATE workspace SET revision=?, value=? WHERE id=1').run(revision, JSON.stringify(data.workspace))
+        return true
+      })
+      if (!imported) return send(res, 409, {
+        code: 'HALL_IMPORT_CONFLICT', error: 'Импорт не выполнен: есть оформленные приглашения или удерживаемые места. Используйте отдельную пустую базу для восстановления.',
       })
       return send(res, 200, adminState())
     }
     return fail(res, 404, 'Не найдено.')
   } catch (error) {
     if (error instanceof PublicHttpError && !res.headersSent && !res.destroyed) return fail(res, error.status, error.message)
+    if (((path === '/api/admin/workspace' && req.method === 'PUT') || path === '/api/admin/import') &&
+        error?.code === 'ERR_SQLITE_ERROR' && [5, 6].includes(error.errcode & 255) && !res.headersSent && !res.destroyed) {
+      return fail(res, 503, 'База данных занята. Попробуйте ещё раз.')
+    }
     logRequestFailure(error, correlationId)
     if (res.headersSent || res.destroyed) return res.destroy()
     return fail(res, 500, 'Сервис временно недоступен. Попробуйте позже.')
