@@ -227,3 +227,12 @@
   .hero .hero-title { font-size:min(calc(clamp(2.6rem,15.4vw,6rem) * var(--design-title-scale,1)),19vw); }
   .hero .hero-subtitle { overflow-wrap:anywhere; }
 }
+
+/* Keep the help launcher away from checkout controls on mobile. */
+@media (max-width:760px) {
+  body.booking-page:has(#cart:not(.mobile-cart)) .support-chat:has(.support-chat-panel[hidden]) { position:static; display:flex; justify-content:flex-end; margin:12px 18px; }
+  body.booking-page:has(#cart:not(.mobile-cart)) .support-chat .support-chat-panel:not([hidden]) { position:fixed; }
+  body.booking-page:has(dialog[open]) .support-chat { visibility:hidden; }
+  #saved-tickets-dialog .saved-ticket-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  #saved-tickets-dialog .saved-ticket-actions > button { flex:1 1 130px; min-height:44px; white-space:normal; }
+}
