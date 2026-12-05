@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { serializeReservationsCsv } from '../dist/assets/reservations-csv.js'
+
+// Read quoted cells independently of the exporter; a bare separator or newline is only valid outside a cell.
+function parse(csv) {
+  assert.equal(csv[0], '\uFEFF')
+  const rows = []
+  const cell = /"((?:[^"]|"")*)"(;|\r\n|$)/y
+  let row = []
+  for (let offset = 1; offset < csv.length;) {
+    cell.lastIndex = offset
+    const match = cell.exec(csv)
+    assert.ok(match, `Invalid quoted CSV cell at offset ${offset}`)
+    row.push(match[1].replaceAll('""', '"'))
+    if (match[2] !== ';') {
+      rows.push(row)
+      row = []
+    }
+    offset = cell.lastIndex
+  }
+  assert.equal(row.length, 0)
+  return rows
+}
+
+const headers = [
+  'Событие', 'ФИО', 'Фамилия', 'Имя', 'Отчество', 'Телефон', 'Адрес почты',
+  'Код оформления', 'Сектор', 'Ряд', 'Место',
+]
+assert.deepEqual(parse(serializeReservationsCsv('Тест', [])), [headers])
+
+const examples = [
+  ['Иванова Анна', 'Иванова Анна'],
+  ['Test Guest', 'Test Guest'],
+  ['a,b', 'a,b'],
+  ['a;b', 'a;b'],
+  ['Анна "А"', 'Анна "А"'],
+  ['строка\nвторая', 'строка\nвторая'],
+  ['строка\rвторая', 'строка\rвторая'],
+  ['строка\r\nвторая', 'строка\r\nвторая'],
+  ['', ''],
+  [undefined, ''],
+  [null, ''],
+  ['Ёлка 你好 🎵', 'Ёлка 你好 🎵'],
+  ['П'.repeat(8192), 'П'.repeat(8192)],
+  ['2027-05-17 19:00:00', '2027-05-17 19:00:00'],
+  ['01234567', "'01234567"],
+  ['12345678901234567890', "'12345678901234567890"],
+  ['=1+1', "'=1+1"],
+  ['+1+1', "'+1+1"],
+  ['-1+1', "'-1+1"],
+  ['@SUM(1,1)', "'@SUM(1,1)"],
+  ['  =1+1', "'  =1+1"],
+  ['\t=1+1', "'\t=1+1"],
+  ['\r\n=1+1', "'\r\n=1+1"],
+  [' \u200b\u0001=1+1', "' \u200b\u0001=1+1"],
+  ['\u00a0＝1+1', "'\u00a0＝1+1"],
+  ['\tтекст', "'\tтекст"],
+  ['значение";\r\n"итог",ещё', 'значение";\r\n"итог",ещё'],
+]
+const phones = ['+7 000 000-00-00', '0001234', '12345678901234567890', '', undefined]
+const bookings = examples.map(([value], index) => ({
+  id: 'TEST' + index,
+  guest: value,
+  lastName: value,
+  firstName: 'Имя',
+  middleName: null,
+  phone: phones[index % phones.length],
+  email: 'guest@example.test',
+  places: [{ section: value, row: 1, number: index + 1 }],
+  emailVerificationToken: 'internal-token-test',
+  password: 'internal-password-test',
+  code: 'internal-code-test',
+  sessionKey: 'internal-key-test',
+}))
+bookings[0].places.push({ section: 'Сектор Б', row: '2А', number: 42, secret: 'internal-seat-test' })
+const before = structuredClone(bookings)
+const title = 'Концерт, "проверка"'
+const csv = serializeReservationsCsv(title, bookings)
+const rows = parse(csv)
+assert.deepEqual(rows[0], headers)
+assert.equal(rows.length, examples.length + 2)
+for (const row of rows) assert.equal(row.length, headers.length)
+assert.deepEqual(rows[2].slice(8), ['Сектор Б', '2А', '42'])
+for (const [index, [, expected]] of examples.entries()) {
+  const phone = bookings[index].phone
+  assert.deepEqual(rows[index === 0 ? 1 : index + 2], [
+    title, expected, expected, 'Имя', '', phone ? "'" + phone : '',
+    'guest@example.test', 'TEST' + index, expected, '1', String(index + 1),
+  ])
+}
+assert.equal(parse(serializeReservationsCsv(' =1+1', [bookings[0]]))[1][0], "' =1+1")
+assert.deepEqual(bookings, before)
+assert.doesNotMatch(csv, /internal-(?:token|password|code|key|seat)-test/)
+console.log('CSV serialization checks passed')
