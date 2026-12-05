@@ -272,3 +272,40 @@
  #guest-form :is(#guest-last-name,#guest-first-name,#guest-middle-name,#guest-email)::placeholder { color:transparent; }
  #guest-form .guest-form-footer { display:block; padding:8px 16px max(8px,env(safe-area-inset-bottom)); border-top:1px solid #e5e2ec; background:white; }
 }
+
+/* Mobile checkout: shared full-screen shell for verification and issued tickets. */
+.mobile-booking-verification-title,.mobile-booking-success-title { display:none; }
+@media (max-width:760px) {
+ body.booking-page #booking-dialog[open]:has(#ticket-view:not([hidden])) {
+   position:fixed; inset:auto; top:var(--visible-top,0px); left:0; right:0;
+   width:100%; max-width:none; height:var(--visible-height,100dvh); max-height:none;
+   margin:0; padding:0; border:0; border-radius:0; box-shadow:none;
+   background:#fff; display:grid; grid-template-rows:auto minmax(0,1fr);
+ }
+ #booking-dialog:has(#ticket-view:not([hidden]))::backdrop { background:#fff; }
+ .booking-page #booking-dialog:has(#ticket-view:not([hidden])) .mobile-dialog-toolbar {
+   height:auto; padding:10px 12px; display:flex; align-items:center; justify-content:space-between;
+   gap:8px; background:#171d3a; color:white;
+ }
+ .booking-page #booking-dialog:has(#ticket-view:not([hidden])) .close-dialog {
+   position:static; flex:none; margin:0; background:transparent; color:white; border-color:#ffffff55;
+ }
+ #booking-dialog:has(#ticket-view:not([hidden])):has(#ticket-email-verification:not([hidden])) .mobile-booking-verification-title,
+ #booking-dialog:has(#ticket-view:not([hidden])):has(#ticket-email-verification[hidden]) .mobile-booking-success-title {
+   display:flex; align-items:center; gap:8px; font-size:16px; font-weight:750; line-height:1.25;
+ }
+ .booking-page #booking-dialog:has(#ticket-view:not([hidden])) .mobile-dialog-content {
+   padding:12px 16px 16px; overflow:auto; min-height:0; overscroll-behavior:contain; scroll-padding:12px;
+ }
+ #booking-dialog #ticket-view .booking-step-header { padding:0; margin:0; }
+ #booking-dialog #ticket-view .booking-step-header .eyebrow { display:none; }
+ #booking-dialog #ticket-email-heading { font-family:inherit; font-size:1rem; font-weight:750; line-height:1.35; letter-spacing:normal; margin:0; }
+ #booking-dialog #ticket-heading { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+ #booking-dialog #ticket-checkout-summary:not([hidden]) { background:#f3f1f7; border:0; padding:9px 12px; border-radius:10px; font-size:13px; }
+ #booking-dialog .ticket-email-verification:not([hidden]) { gap:10px; }
+ #booking-dialog .ticket-email-verification form:not([hidden]) { gap:8px; }
+ #booking-dialog .ticket-email-verification button[type=submit] { min-height:48px; }
+ #booking-dialog .ticket-email-resend { min-height:44px; }
+ #booking-dialog .seat-invitation .quiet-button { min-height:44px; padding:4px 10px; }
+ #booking-dialog .ticket-seat-actions { margin:12px 0 0; }
+}
