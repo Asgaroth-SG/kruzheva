@@ -8,7 +8,7 @@
   <script>try{const choice=localStorage.getItem('kruzheva-admin-theme');document.documentElement.dataset.adminTheme=choice|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.adminTheme='light'}</script>
   <title>Организатор — Кружева</title>
   <link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
-  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=book-01"></script>
+  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=book-02"></script>
   <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
   <link rel="modulepreload" crossorigin href="./assets/browser-BeMEBtOm.js">
   <link rel="modulepreload" crossorigin href="./assets/ui-CaFGTS1W.js">
@@ -44,7 +44,7 @@
       <button type="button" data-panel="reservations" aria-pressed="false">Приглашения</button>
     </nav>
     <p class="demo-note">Демо. События, изображения и данные приглашений хранятся в этом браузере. Для проверки формы используйте вымышленные данные.</p>
-    <div class="backup-actions"><button type="button" class="button button-quiet" id="export-backup">Скачать резервную копию</button><label class="button button-quiet backup-import">Загрузить резервную копию<input id="import-backup" type="file" accept="application/json,.json"></label></div>
+    <div class="backup-actions"><button type="button" class="button button-quiet" id="export-backup">Экспорт JSON</button><label class="button button-quiet backup-import">Импорт JSON<input id="import-backup" type="file" accept="application/json,.json"></label></div>
     <div id="admin-status" class="admin-status system-message" data-system-kind="info" role="status">
       <span class="system-message-icon" aria-hidden="true">i</span>
       <span class="system-message-content"><strong class="system-message-title">Загружаем кабинет</strong><span class="system-message-description">Подождите немного.</span></span>
@@ -272,11 +272,12 @@
       </form>
     </div>
   </dialog>
-  <dialog id="import-backup-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="import-backup-title" aria-describedby="import-backup-copy">
+  <dialog id="import-backup-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="import-backup-title" aria-describedby="import-backup-copy import-backup-links">
     <span class="system-message-icon" aria-hidden="true">!</span>
-    <h2 id="import-backup-title">Загрузить резервную копию?</h2>
-    <p id="import-backup-copy">События, площадки и данные приглашений из файла заменят текущие.</p>
-    <form method="dialog"><button class="button button-quiet" value="back" autofocus>Назад</button><button class="button button-primary" value="import">Загрузить копию</button></form>
+    <h2 id="import-backup-title">Импортировать данные из JSON?</h2>
+    <p id="import-backup-copy">Импорт заменит текущие события, площадки, брони и блокировки мест данными из файла. Если есть действующие приглашения или удержания мест, импорт будет отклонён.</p>
+    <p id="import-backup-links">Ранее отправленные ссылки на приглашения и отмену не восстанавливаются из JSON. Для полного восстановления используйте архив базы SQLite.</p>
+    <form method="dialog"><button class="button button-quiet" value="back" autofocus>Назад</button><button class="button button-primary" value="import">Импортировать JSON</button></form>
   </dialog>
   <template id="admin-load-error-message"><span class="system-message-icon" aria-hidden="true">×</span><span class="system-message-content"><strong class="system-message-title">Не удалось загрузить кабинет</strong><span class="system-message-description">Обновите страницу или войдите в кабинет снова.</span></span></template>
   <script>setTimeout(() => { if (!window.kruzhevaAdminReady) { const status = document.querySelector('#admin-status'); if (status.dataset.systemKind !== 'info') return; status.replaceChildren(document.querySelector('#admin-load-error-message').content.cloneNode(true)); status.dataset.systemKind = 'error'; } }, 6000)</script>
