@@ -191,7 +191,7 @@
   .booking-page .cart.mobile-cart { box-sizing:border-box; max-width:100%; }
   .booking-page .cart.mobile-cart .cart-actions { display:grid; grid-template-columns:minmax(0,1fr); }
   .booking-page .cart.mobile-cart .cart-actions > button:not([hidden]) { width:100%; min-height:44px; }
-  .booking-page .cart.mobile-cart:not(.cart-expanded) #open-saved-tickets:not([hidden]) { display:inline-flex; justify-content:center; }
+  .booking-page .cart.mobile-cart:not(.cart-expanded) #open-saved-tickets { display:none; }
   .booking-page .cart.mobile-cart:not(.cart-expanded) .cart-total { display:none; }
 }
 @media (max-width:520px) {
@@ -308,4 +308,15 @@
  #booking-dialog .ticket-email-resend { min-height:44px; }
  #booking-dialog .seat-invitation .quiet-button { min-height:44px; padding:4px 10px; }
  #booking-dialog .ticket-seat-actions { margin:12px 0 0; }
+}
+
+/* Mobile seat selection: keep the collapsed cart compact and the map reachable. */
+@media (max-width:760px) {
+  .booking-page .cart.mobile-cart:not(.cart-expanded) { padding:4px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .booking-page .cart.mobile-cart:not(.cart-expanded) .cart-actions { margin-top:0; }
+  .booking-page .cart.mobile-cart:not(.cart-expanded) #checkout { margin:0; }
+  .booking-page .cart.mobile-cart:not(.cart-expanded) #cart-count { white-space:nowrap; }
+  .booking-page:has(.mobile-cart) .map-card { margin-bottom:var(--mobile-cart-height,0px); }
+  .booking-page:has(.mobile-cart) .map-scroll { scroll-padding-bottom:12px; }
+  .booking-page:has(.mobile-cart) #seat-tip { display:none; }
 }
