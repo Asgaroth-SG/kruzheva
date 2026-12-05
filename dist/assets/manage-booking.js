@@ -43,7 +43,7 @@ async function request(method, seats) {
 function show(step, title, focus = false) {
   for (const section of [form, confirmation, result]) section.hidden = section !== step
   heading.textContent = title
-  const icon = step === confirmation ? 'checklist' : step === result && current.cancelled.length ? 'check' : 'ticket'
+  const icon = step === confirmation || step === form ? 'checklist' : step === result && current.cancelled.length ? 'check' : 'ticket'
   stepIcon.setAttribute('href', './assets/invitation-flow-icons.svg#' + icon)
   if (focus) heading.focus()
 }

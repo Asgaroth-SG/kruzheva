@@ -152,9 +152,14 @@ function kt(){if(!$)try{if(a){const e=vt(a.id);S.clear(),K.clear(),temporarilyHe
   if (seat.held) {
     if (!checkoutSeats.has(seat.id)) temporarilyHeld.add(seat.id);
   } else K.add(seat.id);
-}return}const t=JSON.parse(localStorage.getItem(it)||"[]");if(Array.isArray(t))for(const e of t)L.has(e)&&S.add(e)}catch{}}function Gt(){let t=927814;const e=[];for(const s of T){const i=d("div","sector");i.dataset.sector=s.key;const c=d("h4","",s.name);i.append(c);const u=s.rowLayout,m=u||Array.from({length:s.rows},(p,h)=>({label:h+1,groups:[s.width]})),f=qt(m);for(const p of m){const h=d("div",u?"seat-row seat-row-detailed":"seat-row"),g=()=>{const J=d("span","row-number",String(p.label));return J.setAttribute("aria-hidden","true"),J};h.append(g());let r=0;const B=p.groups.length>1?f:p.groups;for(const[J,Mt]of B.entries()){const Z=u?d("div","seat-band"):h;u&&(Z.style.setProperty("--band-width",String(Mt)),h.append(Z));for(let dt=0;dt<(p.groups[J]||0);dt++){r++;const N=s.key+"-"+p.label+"-"+r,M=d("button","seat");M.type="button",M.textContent=String(r),M.dataset.seat=N,!u&&s.aisle&&r===Math.ceil(s.width/2)+1&&(M.dataset.aisle="");const zt={id:N,section:s.name,row:p.label,number:r,button:M};L.set(N,zt),t=Math.imul(t,1664525)+1013904223>>>0,e.push([N,t]),Z.append(M)}}h.append(g()),i.append(h)}o("#sections").append(i)}const n=new Set(a||$?[]:e.sort((s,i)=>s[1]-i[1]).slice(0,86).map(([s])=>s));kt();for(const s of L.values())s.initiallyOccupied=n.has(s.id),O(s)}function O(t){const e=t.initiallyOccupied||S.has(t.id),n=!e&&K.has(t.id),held=!e&&!n&&temporarilyHeld.has(t.id);t.button.disabled=e||n||held,t.button.classList.toggle("occupied",e),t.button.classList.toggle("blocked",n),t.button.classList.toggle("seat-on-hold",held),t.button.classList.toggle("chosen",l.has(t.id)),t.button.setAttribute("aria-label",y(t)+(e?" · занято":n?" · недоступно":held?" · временно занято":"")),e||n||held?t.button.removeAttribute("aria-pressed"):t.button.setAttribute("aria-pressed",String(l.has(t.id)))}function Ht(t,kind="warning"){clearTimeout(ft),systemMessageFromText(X,kind,t),X.classList.add("visible"),ft=setTimeout(()=>X.classList.remove("visible"),2800)}function groupByRow(items, getPlace = item => item) {
+}return}const t=JSON.parse(localStorage.getItem(it)||"[]");if(Array.isArray(t))for(const e of t)L.has(e)&&S.add(e)}catch{}}function Gt(){let t=927814;const e=[];for(const s of T){const i=d("div","sector");i.dataset.sector=s.key;const c=d("h4","",s.name);i.append(c);const u=s.rowLayout,m=u||Array.from({length:s.rows},(p,h)=>({label:h+1,groups:[s.width]})),f=qt(m);for(const p of m){const h=d("div",u?"seat-row seat-row-detailed":"seat-row"),g=()=>{const J=d("span","row-number",String(p.label));return J.setAttribute("aria-hidden","true"),J};h.append(g());let r=0;const B=p.groups.length>1?f:p.groups;for(const[J,Mt]of B.entries()){const Z=u?d("div","seat-band"):h;u&&(Z.style.setProperty("--band-width",String(Mt)),h.append(Z));for(let dt=0;dt<(p.groups[J]||0);dt++){r++;const N=s.key+"-"+p.label+"-"+r,M=d("button","seat");M.type="button",M.textContent=String(r),M.dataset.seat=N,!u&&s.aisle&&r===Math.ceil(s.width/2)+1&&(M.dataset.aisle="");const zt={id:N,section:s.name,row:p.label,number:r,button:M};L.set(N,zt),t=Math.imul(t,1664525)+1013904223>>>0,e.push([N,t]),Z.append(M)}}h.append(g()),i.append(h)}o("#sections").append(i)}const n=new Set(a||$?[]:e.sort((s,i)=>s[1]-i[1]).slice(0,86).map(([s])=>s));kt();for(const s of L.values())s.initiallyOccupied=n.has(s.id),O(s)}function O(t){const e=t.initiallyOccupied||S.has(t.id),n=!e&&K.has(t.id),held=!e&&!n&&temporarilyHeld.has(t.id);t.button.disabled=e||n||held,t.button.classList.toggle("occupied",e),t.button.classList.toggle("blocked",n),t.button.classList.toggle("seat-on-hold",held),t.button.classList.toggle("chosen",l.has(t.id)),t.button.setAttribute("aria-label",y(t)+(e?" · занято":n?" · недоступно":held?" · временно занято":"")),e||n||held?t.button.removeAttribute("aria-pressed"):t.button.setAttribute("aria-pressed",String(l.has(t.id)))}function Ht(t,kind="warning"){clearTimeout(ft),systemMessageFromText(X,kind,t),X.classList.add("visible"),ft=setTimeout(()=>X.classList.remove("visible"),2800)}function comparePlaces(first, second) {
+  const rank = place => { const index = T.findIndex(section => section.name === place.section); return index < 0 ? T.length : index; };
+  const natural = (a, b) => { const x = Number(a), y = Number(b); return Number.isFinite(x) && Number.isFinite(y) ? x - y : String(a).localeCompare(String(b), 'ru', { numeric: true }); };
+  return rank(first) - rank(second) || natural(first.section, second.section) || natural(first.row, second.row) || natural(first.number, second.number);
+}
+function groupByRow(items, getPlace = item => item) {
   const groups = new Map();
-  for (const item of items) {
+  for (const item of Array.from(items).sort((a, b) => comparePlaces(getPlace(a), getPlace(b)))) {
     const place = getPlace(item);
     const key = JSON.stringify([place.section, String(place.row)]);
     if (!groups.has(key)) groups.set(key, { place, items: [] });
@@ -180,7 +185,7 @@ function F() {
   Vt.classList.toggle("mobile-cart", wt.matches && l.size > 0);
   if (k.open && !st.hidden) updateBookingSummary();
 }
-wt.addEventListener("change",F);function Ut(t){l.set(t.id,t);const e=d("li","cart-item"),n=d("button","icon-button");n.type="button",n.innerHTML=E("close"),n.setAttribute("aria-label","Убрать "+y(t)),n.addEventListener("click",()=>{Q(t),t.button.focus({preventScroll:!0})}),e.append(d("span","",y(t)),n),t.cartItem=e,It.append(e),O(t),F()}function Q(t){l.delete(t.id);const e=t.cartItem;e.querySelector("button").disabled=!0,e.setAttribute("aria-hidden","true"),gt.matches?e.remove():e.animate([{maxHeight:e.offsetHeight+"px",opacity:1},{maxHeight:"0px",opacity:0,paddingBlock:"0px",marginTop:"-7px",transform:"translateX(8px)"}],{duration:210,easing:"ease-in",fill:"forwards"}).finished.then(()=>e.remove()).catch(()=>e.remove()),O(t),F()}function Lt(t){if(t.disabled)return;const e=L.get(t.dataset.seat);w.textContent=y(e),w.hidden=!1;const n=t.getBoundingClientRect(),s=Math.max(7,Math.min(innerWidth-w.offsetWidth-7,n.left+(n.width-w.offsetWidth)/2));w.style.left=s+"px",w.style.top=(n.top>42?n.top-w.offsetHeight-7:n.bottom+7)+"px"}
+wt.addEventListener("change",F);function Ut(t){l.set(t.id,t);const e=d("li","cart-item"),n=d("button","icon-button");n.type="button",n.innerHTML=E("close"),n.setAttribute("aria-label","Убрать "+y(t)),n.addEventListener("click",()=>{Q(t),t.button.focus({preventScroll:!0})}),e.append(d("span","",y(t)),n),t.cartItem=e,It.append(e),[...l.values()].sort(comparePlaces).forEach(seat=>It.append(seat.cartItem)),O(t),F()}function Q(t){l.delete(t.id);const e=t.cartItem;e.querySelector("button").disabled=!0,e.setAttribute("aria-hidden","true"),gt.matches?e.remove():e.animate([{maxHeight:e.offsetHeight+"px",opacity:1},{maxHeight:"0px",opacity:0,paddingBlock:"0px",marginTop:"-7px",transform:"translateX(8px)"}],{duration:210,easing:"ease-in",fill:"forwards"}).finished.then(()=>e.remove()).catch(()=>e.remove()),O(t),F()}function Lt(t){if(t.disabled)return;const e=L.get(t.dataset.seat);w.textContent=y(e),w.hidden=!1;const n=t.getBoundingClientRect(),s=Math.max(7,Math.min(innerWidth-w.offsetWidth-7,n.left+(n.width-w.offsetWidth)/2));w.style.left=s+"px",w.style.top=(n.top>42?n.top-w.offsetHeight-7:n.bottom+7)+"px"}
 const sectorFilter = o("#sector-filter");
 const overviewButton = o("#hall-overview");
 let lastSector = T[0];
@@ -370,6 +375,21 @@ let cancellationBookingId = null;
 let cancellationSelection = null;
 let savedView = "list";
 let savedViewVersion = 0;
+let recoveryBlockedUntil = 0;
+function refreshRecoveryLimit() {
+  if (cancellationBookingId || savedRecovery.hidden) return;
+  const seconds = Math.max(0, Math.ceil((recoveryBlockedUntil - Date.now()) / 1000));
+  if (seconds) {
+    recoveryButton.disabled = true;
+    const time = Math.floor(seconds / 60) + " мин. " + String(seconds % 60).padStart(2, "0") + " сек.";
+    systemMessage(recoveryError, "warning", "Слишком много запросов", "Повторить поиск можно через " + time + ".");
+  } else if (recoveryBlockedUntil) {
+    recoveryBlockedUntil = 0;
+    recoveryError.replaceChildren();
+    recoveryButton.disabled = !et();
+  }
+}
+setInterval(refreshRecoveryLimit, 1000);
 showFormValidation(_, o("#recover-ticket-error"), {
   email: "Укажите адрес электронной почты, который использовали при оформлении приглашения.",
 });
@@ -391,10 +411,12 @@ function showSavedView(view, { bookingId = null, selection = null, focus = true 
   const empty = list && !hasSaved;
   const verify = view === "verify";
   savedTitle.textContent = list ? "Мои приглашения"
+    : view === "not-found" ? "Приглашения не найдены"
     : view === "sent" ? systemCopy.checkMail
     : verify ? "Подтвердите почту"
     : bookingId ? "Получить ссылку для отмены" : "Найти приглашения";
   const [icon, label] = list ? ["ticket", hasSaved ? "На этом устройстве" : "Электронные приглашения"]
+    : view === "not-found" ? ["search", "Результат поиска"]
     : view === "sent" ? ["mail", "Электронная почта"]
     : verify ? ["mail", selection.tickets.length === 1 ? "Отмена приглашения" : "Отмена приглашений"]
     : bookingId ? ["link", "Отмена приглашений"]
@@ -419,10 +441,26 @@ function showSavedView(view, { bookingId = null, selection = null, focus = true 
   savedRecoveryCopy.textContent = bookingId
     ? "Введите адрес почты, который указали при оформлении. По ссылке из письма вы сможете выбрать места для отмены."
     : savedRecoveryDefaultCopy;
-  recoveryButton.textContent = bookingId ? "Отправить ссылку" : "Получить код";
+  recoveryButton.textContent = bookingId ? "Отправить ссылку" : "Найти приглашения";
   recoveryButton.disabled = !et();
   recoveryError.textContent = "";
-  savedMailResult.hidden = view !== "sent";
+  refreshRecoveryLimit();
+  savedMailResult.hidden = view !== "sent" && view !== "not-found";
+  savedMailResult.classList.toggle("saved-search-result", view === "not-found");
+  if (view === "not-found") {
+    savedMailResult.classList.remove("system-message");
+    delete savedMailResult.dataset.systemKind;
+    savedMailResult.replaceChildren(d("p", "saved-search-copy", "По указанному адресу электронной почты нет действующих приглашений."));
+    const actions = d("div", "saved-ticket-actions saved-search-result-actions");
+    const retry = d("button", "gold-button", "Указать другой адрес");
+    retry.type = "button";
+    retry.addEventListener("click", () => showSavedView("form"));
+    const close = d("button", "quiet-button", "Закрыть");
+    close.type = "button";
+    close.addEventListener("click", () => ct.close());
+    actions.append(retry, close);
+    savedMailResult.append(actions);
+  }
   if (focus) savedTitle.focus();
 }
 
@@ -479,7 +517,7 @@ function renderSavedBookingList(verified) {
   }
   const active = [];
   for (const [id, group] of groups) {
-    const saved = [...group.tickets.values()].sort((first, second) => first.id.localeCompare(second.id));
+    const saved = [...group.tickets.values()].sort((first, second) => comparePlaces(first.places[0], second.places[0]));
     if (!saved.length) continue;
     const tickets = available ? saved.filter(ticket =>
       ticket.places.every(place => available.get(id)?.has(place.id))) : saved;
@@ -616,6 +654,15 @@ _.addEventListener("submit", async event => {
         body: JSON.stringify({ eventId: a.id, email, trap }),
       });
       const result = await response.json().catch(() => null);
+      if (response.status === 429 && Number(result?.retryAfter) > 0) {
+        recoveryBlockedUntil = Date.now() + Number(result.retryAfter) * 1000;
+        if (ct.open && version === savedViewVersion) refreshRecoveryLimit();
+        return;
+      }
+      if (response.ok && result?.ok && result.notFound === true) {
+        if (ct.open && version === savedViewVersion) showSavedView("not-found");
+        return;
+      }
       if (!response.ok || !result?.requestId) throw new Error(result?.error || "Не удалось запросить код.");
       if (!ct.open || version !== savedViewVersion) return;
       ct.close();
@@ -627,7 +674,7 @@ _.addEventListener("submit", async event => {
         await renderSavedBookings();
         if (!k.open) return;
         k.close();
-        showSavedView("list", { focus: false });
+        showSavedView(bookings.length === 0 ? "not-found" : "list", { focus: false });
         ct.showModal();
         savedTitle.focus();
       });
@@ -643,10 +690,10 @@ _.addEventListener("submit", async event => {
       systemMessage(recoveryError, "error", "Не удалось запросить письмо", detail || systemCopy.retry);
     }
   } finally {
-    if (version === savedViewVersion) recoveryButton.disabled = false;
+    if (version === savedViewVersion) recoveryButton.disabled = !et() || (!bookingId && recoveryBlockedUntil > Date.now());
   }
 });
-ot.addEventListener("submit",async t=>{if(t.preventDefault(),U.disabled||bookingClosed)return;const e=o("#guest-consent");if(!e.reportValidity())return;if(o("#guest-website").value||Date.now()-xt<1200){bookingNotice("Оформление пока недоступно. Подождите несколько секунд и попробуйте ещё раз.", "warning");return}let n=[];try{n=JSON.parse(localStorage.getItem(mt)||"[]").filter(r=>Date.now()-r<6e5)}catch{}if(n.length>=6){bookingNotice("Слишком много попыток оформления. Попробуйте позже.", "warning");return}const s=[V,D,tt].map(r=>r.value.trim());for(let r=0;r<s.length;r++)if(s[r]&&!/^[\p{L}][\p{L} '-]{1,49}$/u.test(s[r])){const B=[V,D,tt][r];B.setCustomValidity("Укажите имя буквами."),B.reportValidity();return}const[i,c,u]=s;if(!i||!c){(i?D:V).reportValidity();return}const m=s.filter(Boolean).join(" "),f=formatGuestPhone(G.value),p=H.value.trim();G.value=f;const phoneDigits=f.replace(/\D/g,"");if(!/^\+?[0-9 ()-]{10,35}$/.test(f)||!/^\d{10,15}$/.test(phoneDigits)||(f.startsWith("+7")&&phoneDigits.length!==11)){G.setCustomValidity("Проверьте номер телефона."),G.reportValidity();return}if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p)){H.setCustomValidity("Проверьте адрес почты."),H.reportValidity();return}const h=l.size;if(W(),l.size!==h||h===0){updateBookingSummary(),bookingNotice("Место уже недоступно. Выберите другое", "warning");return}let g;try{g=Kt(m,[...l.values()]),Object.assign(g,{lastName:i,firstName:c,middleName:u,phone:f,email:p}),g.consent=e.checked,g.trap=o("#guest-website").value}catch{bookingNotice("Не удалось подготовить приглашения. Попробуйте ещё раз.");return}if(a){
+ot.addEventListener("submit",async t=>{if(t.preventDefault(),U.disabled||bookingClosed)return;const e=o("#guest-consent");if(!e.reportValidity())return;if(o("#guest-website").value||Date.now()-xt<1200){bookingNotice("Оформление пока недоступно. Подождите несколько секунд и попробуйте ещё раз.", "warning");return}let n=[];try{n=JSON.parse(localStorage.getItem(mt)||"[]").filter(r=>Date.now()-r<6e5)}catch{}if(n.length>=6){bookingNotice("Слишком много попыток оформления. Попробуйте позже.", "warning");return}const s=[V,D,tt].map(r=>r.value.trim());for(let r=0;r<s.length;r++)if(s[r]&&!/^[\p{L}][\p{L} '-]{1,49}$/u.test(s[r])){const B=[V,D,tt][r];B.setCustomValidity("Укажите имя буквами."),B.reportValidity();return}const[i,c,u]=s;if(!i||!c){(i?D:V).reportValidity();return}const m=s.filter(Boolean).join(" "),f=formatGuestPhone(G.value),p=H.value.trim();G.value=f;const phoneDigits=f.replace(/\D/g,"");if(!/^\+?[0-9 ()-]{10,35}$/.test(f)||!/^\d{10,15}$/.test(phoneDigits)||(f.startsWith("+7")&&phoneDigits.length!==11)){G.setCustomValidity("Проверьте номер телефона."),G.reportValidity();return}if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p)){H.setCustomValidity("Проверьте адрес почты."),H.reportValidity();return}const h=l.size;if(W(),l.size!==h||h===0){updateBookingSummary(),bookingNotice("Место уже недоступно. Выберите другое", "warning");return}let g;try{g=Kt(m,[...l.values()].sort(comparePlaces)),Object.assign(g,{lastName:i,firstName:c,middleName:u,phone:f,email:p}),g.consent=e.checked,g.trap=o("#guest-website").value}catch{bookingNotice("Не удалось подготовить приглашения. Попробуйте ещё раз.");return}if(a){
   U.disabled = true;
   bookingInProgress = true;
   try {

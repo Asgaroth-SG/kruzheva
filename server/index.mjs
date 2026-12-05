@@ -233,6 +233,11 @@ function consumeRateLimit(scope, key, max, windowMs) {
   db.prepare('INSERT INTO rate_limits (scope,key_hash,at) VALUES (?,?,?)').run(scope, keyHash, now)
   return false
 }
+function rateLimitWait(scope, key, max, windowMs) {
+  const now = Date.now()
+  const rows = db.prepare('SELECT at FROM rate_limits WHERE scope=? AND key_hash=? AND at>? ORDER BY at DESC LIMIT ?').all(scope, tokenHash(scope + '\0' + key), now - windowMs, max)
+  return rows.length >= max ? Math.max(1, Math.ceil((rows[max - 1].at + windowMs - now) / 1000)) : 0
+}
 function clearLimit(scope, key) { db.prepare('DELETE FROM rate_limits WHERE scope=? AND key_hash=?').run(scope, tokenHash(scope + '\0' + key)) }
 function transaction(action) {
   db.exec('BEGIN IMMEDIATE')
@@ -429,14 +434,20 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/support' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка сообщений временно недоступна. Попробуйте позже или откройте страницу «Контакты».')
       const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      if (limited('support-ip', ip, 3, 1800000)) return fail(res, 429, 'Слишком много сообщений. Попробуйте позже.')
+      const retryAfter = transaction(() => {
+        const wait = rateLimitWait('support-ip', ip, 3, 1800000)
+        if (wait) return wait
+        consumeRateLimit('support-ip', ip, 3, 1800000)
+        return 0
+      })
+      if (retryAfter) return send(res, 429, { error: 'Слишком много сообщений.', retryAfter })
       const { name, email, message, page, trap, consent } = await body(req, 4096)
       if (trap) return send(res, 200, { ok: true })
       const cleanName = typeof name === 'string' ? name.trim() : ''
       const cleanEmail = typeof email === 'string' ? email.trim() : ''
       const cleanMessage = typeof message === 'string' ? message.trim() : ''
       const cleanPage = typeof page === 'string' ? page.slice(0, 300) : ''
-      if (consent !== true || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanMessage.length < 10 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
+      if (consent !== true || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanMessage.length < 1 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
       const reference = `KR-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(5).toString('hex').toUpperCase()}`
       try {
         await sendSupportMail({ name: cleanName, email: cleanEmail, message: cleanMessage, page: cleanPage, reference })
@@ -720,8 +731,19 @@ export const server = createServer(async (req, res) => {
           if (typeof eventId !== 'string' || !publishedEvent(eventId)) return fail(res, 404, 'Событие недоступно.')
           token = randomBytes(32).toString('base64url')
         }
-        if (consumeRateLimit('recovery-code-ip', ip, 6, 1800000) ||
-            consumeRateLimit('recovery-code-address', email, 3, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
+        const retryAfter = transaction(() => {
+          const wait = Math.max(rateLimitWait('recovery-code-ip', ip, 6, 1800000), rateLimitWait('recovery-code-address', email, 3, 1800000))
+          if (wait) return wait
+          consumeRateLimit('recovery-code-ip', ip, 6, 1800000)
+          consumeRateLimit('recovery-code-address', email, 3, 1800000)
+          return 0
+        })
+        if (retryAfter) return send(res, 429, { error: 'Слишком много запросов.', retryAfter })
+        if (!previous) {
+          const exists = db.prepare('SELECT value FROM reservations WHERE event_id=?').all(eventId)
+            .some(row => { const record = JSON.parse(row.value); return record.emailVerified !== false && record.email?.trim().toLowerCase() === email && record.places?.length; });
+          if (!exists) return send(res, 200, { ok: true, notFound: true });
+        }
         let code, digest
         do {
           code = String(randomInt(1000000)).padStart(6, '0')

@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="robots" content="noindex">
   <meta name="referrer" content="no-referrer">
   <title>Управление приглашениями — Кружева</title>
@@ -11,20 +11,24 @@
   <link rel="stylesheet" href="./assets/600-DlkEpjBe.css">
   <link rel="stylesheet" href="./assets/style-flow-v3.css?v=gold-actions">
   <link rel="stylesheet" href="./assets/manage-booking.css?v=5">
-  <script type="module" src="./assets/manage-booking.js?v=event-status"></script>
+  <script type="module" src="./assets/manage-booking.js?v=saved-mobile-1"></script>
 <link rel="stylesheet" href="./assets/system-messages.css?v=1">
 <link rel="stylesheet" href="./assets/interface.css?v=1">
 <link rel="stylesheet" href="./assets/invitation-flow-ui.css?v=1">
-  <link rel="stylesheet" href="./assets/mobile-responsive.css?v=6">
+  <link rel="stylesheet" href="./assets/mobile-responsive.css?v=mobile-polish-1">
 </head>
 <body class="manage-booking-page">
   <main class="manage-booking-card" aria-labelledby="manage-heading">
     <header class="manage-header">
+      <div class="manage-toolbar">
       <span class="eyebrow">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use id="manage-step-icon" href="./assets/invitation-flow-icons.svg#ticket"></use></svg>
-        Электронное приглашение
+        <span class="manage-eyebrow-text">Электронное приглашение</span>
       </span>
+      <svg class="manage-selection-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 2 2 3-4m3 3h10M3 12l2 2 3-4m3 3h10M3 18l2 2 3-4m3 3h10"/></svg>
       <h1 id="manage-heading" tabindex="-1">Управление приглашениями</h1>
+      <a class="manage-mobile-close" href="./hall.html" aria-label="Вернуться к схеме зала"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></a>
+      </div>
       <p id="manage-event" class="manage-booking-event" hidden></p>
       <p id="manage-concert-status" class="system-message" role="status" hidden></p>
     </header>
@@ -72,6 +76,6 @@
     </section>
     <a class="manage-return" id="manage-recovery" href="./hall.html#recover-ticket" hidden>Запросить письмо ещё раз</a>
   </main>
-<script type="module" src="./assets/mobile-viewport.js?v=1"></script>
+<script type="module" src="./assets/mobile-viewport.js?v=mobile-final-8"></script>
 </body>
 </html>
