@@ -91,18 +91,19 @@ const P=new IntersectionObserver(t=>{for(const e of t)e.isIntersecting&&(e.targe
 
 try {
   await initializePublicPage();
-} catch (error) {
-  console.error(error);
-  if (!loadingNotice) throw error;
-  pendingPage?.setAttribute("data-event-pending", "");
-  document.querySelectorAll(".public-skeleton").forEach((node) => { if (node !== loadingNotice) node.hidden = true; });
-  loadingNotice.classList.add("public-load-error");
-  loadingNotice.classList.remove("is-resolved");
-  loadingNotice.replaceChildren();
-  const errorNotice = document.createElement("p");
-  loadingNotice.append(errorNotice);
-  loadingNotice.setAttribute("role", "alert");
-  systemMessage(errorNotice, "error",
-    o("#seat-plan") ? "Не удалось загрузить схему зала" : "Не удалось загрузить сведения о концерте",
-    systemCopy.reload);
+} catch {
+  console.error("Не удалось загрузить публичную страницу");
+  if (loadingNotice) {
+    pendingPage?.setAttribute("data-event-pending", "");
+    document.querySelectorAll(".public-skeleton").forEach((node) => { if (node !== loadingNotice) node.hidden = true; });
+    loadingNotice.classList.add("public-load-error");
+    loadingNotice.classList.remove("is-resolved");
+    loadingNotice.replaceChildren();
+    const errorNotice = document.createElement("p");
+    loadingNotice.append(errorNotice);
+    loadingNotice.setAttribute("role", "alert");
+    systemMessage(errorNotice, "error",
+      o("#seat-plan") ? "Не удалось загрузить схему зала" : "Не удалось загрузить сведения о концерте",
+      systemCopy.reload);
+  }
 }

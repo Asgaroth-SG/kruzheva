@@ -255,7 +255,7 @@ for (const control of [q, a("#block-section")]) control.addEventListener("change
 });
 const logoutButton=a("#admin-logout");
 logoutButton.addEventListener("click",async()=>{logoutButton.disabled=true;try{const response=await fetch("/api/logout",{method:"POST",credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("Не удалось выйти из кабинета.");location.reload()}catch(error){L(error.message||"Не удалось выйти из кабинета.",true);logoutButton.disabled=false}});
-try{await Lt();if(oe()&&!await Ct())await sn();an();logoutButton.hidden=!oe();document.body.classList.remove("auth-pending")}catch(error){console.error("Не удалось открыть кабинет",error);systemMessage(Me,"error","Не удалось открыть кабинет",error?.message||systemCopy.reload);document.body.classList.remove("auth-pending")}
+try{await Lt();if(oe()&&!await Ct())await sn();an();logoutButton.hidden=!oe();document.body.classList.remove("auth-pending")}catch{console.error("Не удалось открыть кабинет");systemMessage(Me,"error","Не удалось открыть кабинет",systemCopy.reload);document.body.classList.remove("auth-pending")}
 function confirmBackupImport(){
   const dialog=a("#import-backup-dialog");
   dialog.returnValue="back";

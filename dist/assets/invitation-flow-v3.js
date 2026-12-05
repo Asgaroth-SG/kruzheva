@@ -155,8 +155,8 @@ if (preview) {
   }).observe(get("invitation-ticket"));
   window.addEventListener("message", ({ origin, source, data }) => {
     if (origin !== location.origin || source !== window.parent || data?.type !== "kruzheva-ticket-preview") return;
-    showInvitation(data).catch(error => {
-      console.error("Ошибка предпросмотра приглашения", error);
+    showInvitation(data).catch(() => {
+      console.error("Ошибка предпросмотра приглашения");
       get("invitation-status").hidden = true;
       systemMessage(get("invitation-error"), "error", "Предпросмотр недоступен", "Обновите страницу и откройте предпросмотр снова.");
     });

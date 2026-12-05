@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import sharp from 'sharp'
 import { create as readFont } from 'fontkit'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { MailCompositionError } from './logger.mjs'
 
 const host = process.env.SMTP_HOST?.trim()
 const tlsServername = process.env.SMTP_TLS_SERVERNAME?.trim() || host
@@ -14,12 +15,12 @@ const port = Number(process.env.SMTP_PORT || 465)
 const secure = process.env.SMTP_SECURE?.trim().toLowerCase() === 'true'
 export const mailEnabled = process.env.SMTP_ENABLED?.trim().toLowerCase() === 'true'
 if (mailEnabled && (!host || !fromEmail || !fromName || !user || !pass || !Number.isInteger(port) || port < 1 || port > 65535 || (port === 465 && !secure))) {
-  throw new Error('Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, SMTP_FROM_EMAIL and SMTP_FROM_NAME in .env')
+  throw Object.assign(new Error('Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, SMTP_FROM_EMAIL and SMTP_FROM_NAME in .env'), { code: 'APP_CONFIGURATION' })
 }
 
 const transport = mailEnabled ? nodemailer.createTransport({
   host, port, secure, requireTLS: !secure,
-  auth: { user, pass },
+  auth: { user, pass }, logger: false, debug: false,
   tls: { servername: tlsServername, rejectUnauthorized: true, minVersion: 'TLSv1.2' },
   connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
 }) : null
@@ -351,7 +352,13 @@ export async function buildTicketMail(recipient, entries, recovery = false) {
 
 export async function sendTicketMail(recipient, entries, recovery = false) {
   if (!transport) throw new Error('SMTP не настроен')
-  await transport.sendMail(await buildTicketMail(recipient, entries, recovery))
+  let message
+  try {
+    message = await buildTicketMail(recipient, entries, recovery)
+  } catch {
+    throw new MailCompositionError()
+  }
+  await transport.sendMail(message)
 }
 
 export async function sendEmailVerificationCode(recipient, code) {
@@ -422,13 +429,19 @@ export function buildCancellationMail(recipient, event, link) {
 
 export async function sendCancellationMail(recipient, event, link) {
   if (!transport) throw new Error('SMTP не настроен')
-  await transport.sendMail(buildCancellationMail(recipient, event, link))
+  let message
+  try {
+    message = buildCancellationMail(recipient, event, link)
+  } catch {
+    throw new MailCompositionError()
+  }
+  await transport.sendMail(message)
 }
 
 export async function sendSupportMail({ name, email, message, page, reference }) {
   if (!transport) throw new Error('SMTP не настроен')
   const recipient = process.env.SUPPORT_TO_EMAIL?.trim() || fromEmail
-  if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw new Error('Некорректный адрес поддержки')
+  if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw new MailCompositionError()
   await transport.sendMail({
     from: { name: fromName, address: fromEmail },
     to: recipient,

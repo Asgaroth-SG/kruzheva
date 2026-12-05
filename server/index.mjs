@@ -1,16 +1,17 @@
 import { createServer } from 'node:http'
-import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_EVENT_TIME_ZONE, eventEndError, getBookingDeadline, getEventStatus, getEventTiming } from '../dist/assets/event-status.js'
 import { mailEnabled, sendTicketMail, sendSupportMail, sendSupportConfirmation, sendCancellationMail, sendEmailVerificationCode } from './mailer.mjs'
+import { logMailFailure, logRequestFailure, logStarted } from './logger.mjs'
 
 const port = Number(process.env.PORT || 3000)
 const databasePath = process.env.DB_PATH || './data/kruzheva.sqlite'
 const siteOrigin = process.env.SITE_ORIGIN
 const password = process.env.ADMIN_PASSWORD
-if (!siteOrigin || !password || password.length < 12) throw new Error('Set SITE_ORIGIN and an ADMIN_PASSWORD of at least 12 characters')
+if (!siteOrigin || !password || password.length < 12) throw Object.assign(new Error('Set SITE_ORIGIN and an ADMIN_PASSWORD of at least 12 characters'), { code: 'APP_CONFIGURATION' })
 const eventTimeZone = process.env.EVENT_TIME_ZONE || DEFAULT_EVENT_TIME_ZONE
 new Intl.DateTimeFormat('en', { timeZone: eventTimeZone })
 const passwordSalt = randomBytes(32)
@@ -204,15 +205,22 @@ const send = (res, status, value, headers = {}) => {
   res.end(JSON.stringify(value))
 }
 const fail = (res, status, error) => send(res, status, { error })
+class PublicHttpError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function body(req, maxBytes = 25_000_000) {
   let size = 0
   const chunks = []
   for await (const chunk of req) {
     size += chunk.length
-    if (size > maxBytes) throw Object.assign(new Error('Слишком большой запрос.'), { status: 413 })
+    if (size > maxBytes) throw new PublicHttpError(413, 'Слишком большой запрос.')
     chunks.push(chunk)
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { throw Object.assign(new Error('Некорректный JSON.'), { status: 400 }) }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { throw new PublicHttpError(400, 'Некорректный JSON.') }
 }
 function authenticated(req) {
   const token = /(?:^|;\s*)kruzheva_session=([^;]+)/.exec(req.headers.cookie || '')?.[1]
@@ -306,7 +314,7 @@ function pendingState(row) {
     sending: row.send_lease > now }
 }
 
-async function sendPendingCode(id, token, ip) {
+async function sendPendingCode(id, token, ip, requestId) {
   const send = transaction(() => {
     const row = pendingById(id)
     const state = pendingState(row)
@@ -333,13 +341,14 @@ async function sendPendingCode(id, token, ip) {
     db.prepare('UPDATE pending_invitations SET code_hash=?,code_expires_at=MIN(expires_at,?),resend_after=?,send_lease=0 WHERE id=? AND send_lease=?')
       .run(send.digest, now + 600000, now + 60000, id, send.lease)
     return pendingState(pendingById(id))
-  } catch {
+  } catch (error) {
+    logMailFailure('checkout_verification', error, requestId)
     db.prepare('UPDATE pending_invitations SET send_lease=0 WHERE id=? AND send_lease=?').run(id, send.lease)
     return { ...pendingState(pendingById(id)), error: 'Не удалось отправить код. Попробуйте отправить его ещё раз.' }
   }
 }
 
-async function confirmPendingInvitation(id, token, code) {
+async function confirmPendingInvitation(id, token, code, requestId) {
   const outcome = transaction(() => {
     const row = pendingById(id)
     const state = pendingState(row)
@@ -375,7 +384,7 @@ async function confirmPendingInvitation(id, token, code) {
     setMailStatus(outcome.eventId, id, 'sent')
   } catch (error) {
     setMailStatus(outcome.eventId, id, 'failed')
-    console.error('Invitation email failed:', error)
+    logMailFailure('invitation_delivery', error, requestId)
   }
   return pendingState(pendingById(id))
 }
@@ -393,13 +402,13 @@ function renewHold(token) {
   })
 }
 function validateWorkspace(workspace) {
-  if (!workspace || !Array.isArray(workspace.events) || !Array.isArray(workspace.venues) || !workspace.venues.length || !workspace.events.length) throw Object.assign(new Error('Некорректные данные событий или площадок.'), { status: 400 })
-  if (workspace.events.length > 100 || workspace.venues.length > 100) throw Object.assign(new Error('Слишком много событий или площадок.'), { status: 400 })
-  if (workspace.events.some((event) => typeof event.id !== 'string' || !event.id || typeof event.title !== 'string') || workspace.venues.some((venue) => typeof venue.id !== 'string' || !venue.id || !Array.isArray(venue.sections))) throw Object.assign(new Error('Некорректная структура данных.'), { status: 400 })
+  if (!workspace || !Array.isArray(workspace.events) || !Array.isArray(workspace.venues) || !workspace.venues.length || !workspace.events.length) throw new PublicHttpError(400, 'Некорректные данные событий или площадок.')
+  if (workspace.events.length > 100 || workspace.venues.length > 100) throw new PublicHttpError(400, 'Слишком много событий или площадок.')
+  if (workspace.events.some((event) => typeof event.id !== 'string' || !event.id || typeof event.title !== 'string') || workspace.venues.some((venue) => typeof venue.id !== 'string' || !venue.id || !Array.isArray(venue.sections))) throw new PublicHttpError(400, 'Некорректная структура данных.')
   for (const event of workspace.events) {
     for (const version of [event, event.published].filter(Boolean)) {
       const error = eventEndError(version, eventTimeZone)
-      if (error) throw Object.assign(new Error(error[1]), { status: 400 })
+      if (error) throw new PublicHttpError(400, error[1])
     }
   }
 }
@@ -427,6 +436,7 @@ function publicState() {
 function adminState() { return { ...readWorkspace(), eventTimeZone, reservations: allByEvent('reservations'), blocks: allByEvent('blocks') } }
 
 export const server = createServer(async (req, res) => {
+  const correlationId = randomUUID()
   try {
     const url = new URL(req.url, siteOrigin)
     const path = url.pathname
@@ -454,14 +464,14 @@ export const server = createServer(async (req, res) => {
       try {
         await sendSupportMail({ name: cleanName, email: cleanEmail, message: cleanMessage, page: cleanPage, reference })
       } catch (error) {
-        console.error('Support email failed:', error)
+        logMailFailure('support_message', error, correlationId)
         return fail(res, 503, 'Не удалось отправить сообщение. Попробуйте позже.')
       }
       let confirmationSent = false
       try {
         await sendSupportConfirmation({ name: cleanName, email: cleanEmail, reference })
         confirmationSent = true
-      } catch (error) { console.error('Support confirmation failed:', error) }
+      } catch (error) { logMailFailure('support_confirmation', error, correlationId) }
       return send(res, 200, { ok: true, reference, confirmationSent })
     }
     if (path === '/api/public' && req.method === 'GET') return send(res, 200, publicState())
@@ -545,7 +555,7 @@ export const server = createServer(async (req, res) => {
             .run(id, hash, eventId, layout, hold.token, hold.expiresAt, JSON.stringify(record))
           return { result: 'created' }
         })
-        return send(res, 200, started.result === 'created' ? await sendPendingCode(id, verificationToken, ip) : started)
+        return send(res, 200, started.result === 'created' ? await sendPendingCode(id, verificationToken, ip, correlationId) : started)
       }
       if (limited('booking', ip, 8, 600000)) return fail(res, 429, 'Слишком много оформлений. Попробуйте позже.')
       const result = transaction(() => {
@@ -582,9 +592,9 @@ export const server = createServer(async (req, res) => {
         if (!row.issued) deleteHold(row.hold_token)
         return send(res, 200, pendingState(row))
       }
-      if (action === 'resend' && mailEnabled) return send(res, 200, await sendPendingCode(id, token, requestIp(req)))
+      if (action === 'resend' && mailEnabled) return send(res, 200, await sendPendingCode(id, token, requestIp(req), correlationId))
       if (action === 'confirm' && typeof code === 'string' && /^\d{6}$/.test(code)) {
-        return send(res, 200, await confirmPendingInvitation(id, token, code))
+        return send(res, 200, await confirmPendingInvitation(id, token, code, correlationId))
       }
       return fail(res, 400, 'Проверьте данные и попробуйте ещё раз.')
     }
@@ -643,7 +653,8 @@ export const server = createServer(async (req, res) => {
             .run(address, digest, sentAt + 600000, sentAt + 60000, bookingId, lease)
           if (!updated.changes) return fail(res, 409, 'Состояние подтверждения изменилось. Откройте окно ещё раз.')
           return send(res, 200, { ok: true, retryAfter: 60 })
-        } catch {
+        } catch (error) {
+          logMailFailure('invitation_verification', error, correlationId)
           release()
           return fail(res, 503, 'Не удалось отправить код. Попробуйте ещё раз.')
         }
@@ -683,7 +694,7 @@ export const server = createServer(async (req, res) => {
       } catch (error) {
         revokeInvitations(entries)
         setMailStatus(event.id, bookingId, 'failed')
-        console.error('Invitation email failed:', error)
+        logMailFailure('verified_invitation_delivery', error, correlationId)
         return send(res, 200, { ok: true, emailSent: false })
       }
     }
@@ -706,7 +717,7 @@ export const server = createServer(async (req, res) => {
         await sendCancellationMail(normalizedEmail, event, access.link)
       } catch (error) {
         db.prepare('DELETE FROM booking_links WHERE token_hash=?').run(tokenHash(access.token))
-        console.error('Cancellation email failed:', error)
+        logMailFailure('cancellation_link', error, correlationId)
       }
       return send(res, 200, { ok: true })
     }
@@ -758,10 +769,10 @@ export const server = createServer(async (req, res) => {
         } while (digest === previous?.code_hash)
         try {
           await sendEmailVerificationCode(email, code)
-        } catch {
+        } catch (error) {
+          logMailFailure('recovery_verification', error, correlationId)
           if (previous) db.prepare('UPDATE recovery_challenges SET resend_after=? WHERE token_hash=? AND resend_after=? AND code_hash=?')
             .run(previous.resend_after, hash, lease, previous.code_hash)
-          console.error('Recovery code email failed')
           return fail(res, 503, 'Не удалось отправить код. Попробуйте позже.')
         }
         const sentAt = Date.now()
@@ -907,7 +918,7 @@ export const server = createServer(async (req, res) => {
       } catch (error) {
         revokeInvitations(entries)
         setMailStatus(eventId, reservationId, 'failed')
-        console.error('Manual invitation email failed:', error)
+        logMailFailure('admin_invitation_delivery', error, correlationId)
         return fail(res, 503, 'Не удалось отправить письмо.')
       }
     }
@@ -938,7 +949,9 @@ export const server = createServer(async (req, res) => {
     }
     return fail(res, 404, 'Не найдено.')
   } catch (error) {
-    console.error(error)
-    return fail(res, error.status || 500, error.status ? error.message : 'Сервис временно недоступен. Попробуйте позже.')
+    if (error instanceof PublicHttpError && !res.headersSent && !res.destroyed) return fail(res, error.status, error.message)
+    logRequestFailure(error, correlationId)
+    if (res.headersSent || res.destroyed) return res.destroy()
+    return fail(res, 500, 'Сервис временно недоступен. Попробуйте позже.')
   }
-}).listen(port, '0.0.0.0', () => console.log(`Kruzheva API listening on ${port}`))
+}).listen(port, '0.0.0.0', logStarted)

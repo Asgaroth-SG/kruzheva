@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
 import { registerHooks } from 'node:module'
 import { getEventStatus } from '../dist/assets/event-status.js'
 
@@ -29,16 +30,8 @@ registerHooks({
     return specifier === './mailer.mjs' ? { url: stub, shortCircuit: true } : next(specifier, context)
   },
 })
-const log = console.log
-const ready = new Promise(resolve => {
-  console.log = (...args) => {
-    log(...args)
-    if (String(args[0]).includes('API listening')) resolve()
-  }
-})
-const { database } = await import('./index.mjs')
-await ready
-console.log = log
+const { database, server } = await import('./index.mjs')
+if (!server.listening) await once(server, 'listening')
 
 let cookie
 async function request(path, method, data, admin = false) {
