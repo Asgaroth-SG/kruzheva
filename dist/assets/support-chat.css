@@ -123,3 +123,11 @@
  .support-chat-panel .support-mail-confirmed .system-message-icon { display:none; }
  .support-chat-panel .support-mail-confirmed strong { font-weight:400; }
 }
+
+.support-submit-footer button { width:100%; min-height:48px; padding:11px; border:1px solid #e3bc6c; border-radius:9px; background:#efd18e; color:#171d3a; font:inherit; font-weight:700; }
+.support-submit-footer button:disabled { opacity:.6; cursor:not-allowed; }
+.support-limit-notice { margin:0 0 8px; color:#795b28; font-size:13px; text-align:center; }
+@media(max-width:760px) {
+ .support-chat-panel .support-submit-footer { flex:none; padding:10px 16px max(10px,env(safe-area-inset-bottom)); }
+ .support-chat-panel[data-screen="form"] .support-chat-body { min-height:0; }
+}
