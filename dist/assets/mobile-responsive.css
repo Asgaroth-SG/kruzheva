@@ -236,3 +236,11 @@
   #saved-tickets-dialog .saved-ticket-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   #saved-tickets-dialog .saved-ticket-actions > button { flex:1 1 130px; min-height:44px; white-space:normal; }
 }
+
+/* Final mobile dialog layout */
+#saved-tickets-dialog .saved-search-result-actions { display:grid; grid-template-columns:minmax(0,1fr); grid-column:1/-1; width:100%; gap:8px; }
+#saved-tickets-dialog .saved-search-result-actions > button { width:100%; min-height:44px; }
+@media(max-width:760px) {
+ body.booking-page dialog.booking-dialog[open] { max-height:calc(var(--visible-height,100dvh) - 32px); }
+ .support-chat .support-chat-panel:not([hidden]) { max-height:calc(var(--visible-height,100dvh) - 24px); }
+}
