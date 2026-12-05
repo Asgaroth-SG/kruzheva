@@ -3,6 +3,7 @@ function syncViewport() {
   const root = document.documentElement;
   root.style.setProperty('--visible-height', (viewport?.height ?? window.innerHeight) + 'px');
   root.style.setProperty('--visible-top', (viewport?.offsetTop ?? 0) + 'px');
+  root.style.setProperty('--visible-bottom', Math.max(0, document.documentElement.clientHeight - (viewport?.offsetTop ?? 0) - (viewport?.height ?? innerHeight)) + 'px');
 }
 viewport?.addEventListener('resize', syncViewport);
 viewport?.addEventListener('scroll', syncViewport);
@@ -27,3 +28,23 @@ function keepFocusedVisible() {
 }
 document.addEventListener('focusin', keepFocusedVisible);
 viewport?.addEventListener('resize', keepFocusedVisible);
+
+const cart = document.querySelector('#cart');
+let clearanceFrame;
+function syncHelpClearance() {
+  cancelAnimationFrame(clearanceFrame);
+  clearanceFrame = requestAnimationFrame(() => {
+    if (!cart) return;
+    const rect = cart.getBoundingClientRect();
+    const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight);
+    const overlaps = rect.top < bottom - 12 && rect.bottom > bottom - 76;
+    const clearance = overlaps ? Math.max(0, bottom - rect.top) : 0;
+    document.documentElement.style.setProperty('--help-clearance', clearance + 'px');
+    document.body.classList.toggle('help-cart-obscures', clearance > bottom - 90);
+  });
+}
+window.addEventListener('scroll', syncHelpClearance, {passive:true});
+window.addEventListener('resize', syncHelpClearance);
+viewport?.addEventListener('resize', syncHelpClearance);
+if (cart && typeof ResizeObserver !== 'undefined') new ResizeObserver(syncHelpClearance).observe(cart);
+syncHelpClearance();
