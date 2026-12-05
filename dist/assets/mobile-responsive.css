@@ -248,13 +248,13 @@
 #saved-tickets-dialog .saved-search-copy { margin:0 0 16px; line-height:1.5; }
 #saved-tickets-dialog .saved-search-result-actions { display:grid; grid-template-columns:minmax(0,1fr); }
 @media(max-width:760px) {
- body.booking-page .support-chat { position:fixed; right:12px; bottom:calc(var(--help-clearance,0px) + 12px); margin:0; }
+ body.booking-page .support-chat { position:fixed; right:12px; bottom:12px; margin:0; }
  body.booking-page dialog.booking-dialog[open] { top:var(--visible-top,0px); bottom:var(--visible-bottom,0px); left:0; right:0; transform:none; margin:auto; height:fit-content; max-height:calc(var(--visible-height,100dvh) - 24px); }
  .booking-page #saved-tickets-dialog[open] { min-height:0; }
  .support-chat .support-chat-panel:not([hidden]) { max-height:calc(var(--visible-height,100dvh) - 24px); }
 }
 
-@media(max-width:760px) { body.help-cart-obscures .support-chat:has(.support-chat-panel[hidden]) { visibility:hidden; } }
+@media(max-width:760px) { body.help-cart-obscures .support-chat:has(.support-chat-panel[hidden]) .support-chat-toggle { opacity:0; pointer-events:none; visibility:hidden; } }
 
 @media(max-width:760px) {
  .booking-page :is(.close-dialog,.close-saved-tickets) { display:grid; place-items:center; width:44px; height:44px; min-width:44px; min-height:44px; border:1px solid #d8d4e2; border-radius:10px; background:transparent; color:#565169; padding:0; }
@@ -262,4 +262,12 @@
  .booking-page #saved-tickets-dialog .close-saved-tickets { top:8px; right:8px; }
  body.booking-page:has(.mobile-cart) footer { padding-bottom:calc(var(--mobile-cart-height,0px) + 32px); }
  .support-chat .support-chat-footer[hidden] { display:none !important; }
+}
+
+@media(max-width:760px) {
+ .support-chat-toggle { transition:opacity .2s ease, visibility .2s; }
+ .support-chat .support-chat-panel:not([hidden]) { top:auto; bottom:auto; top:calc(var(--visible-top,0px) + var(--visible-height,100dvh) - 12px); transform:translateY(-100%); }
+ .support-chat-panel[data-screen="form"] .support-chat-head { grid-template-columns:44px minmax(0,1fr) 44px; padding:8px 12px; }
+ .support-chat-panel[data-screen="form"] :is(.support-chat-brand,.support-chat-head-copy small) { display:none; }
+ .support-chat-panel[data-screen="form"] .support-chat-head-copy strong { font-size:16px; }
 }
