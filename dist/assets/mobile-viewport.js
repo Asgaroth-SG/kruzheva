@@ -1,6 +1,9 @@
 const viewport = window.visualViewport;
 function syncViewport() {
   const root = document.documentElement;
+  const height = viewport?.height ?? innerHeight;
+  const keyboard = Boolean(document.activeElement?.matches('input:not([type=checkbox]),textarea') && height < root.clientHeight - 100);
+  root.classList.toggle('support-keyboard-open', keyboard);
   root.style.setProperty('--visible-height', (viewport?.height ?? window.innerHeight) + 'px');
   root.style.setProperty('--visible-top', (viewport?.offsetTop ?? 0) + 'px');
   root.style.setProperty('--visible-bottom', Math.max(0, window.innerHeight - (viewport?.offsetTop ?? 0) - (viewport?.height ?? innerHeight)) + 'px');
@@ -26,7 +29,9 @@ function keepFocusedVisible() {
     else if (rect.top < bounds.top + 12) scroller.scrollTop -= bounds.top + 12 - rect.top;
   });
 }
-document.addEventListener('focusin', keepFocusedVisible);
+document.addEventListener('focusin', () => { syncViewport(); keepFocusedVisible(); });
+document.addEventListener('focusout', () => requestAnimationFrame(syncViewport));
+viewport?.addEventListener('scroll', keepFocusedVisible);
 viewport?.addEventListener('resize', keepFocusedVisible);
 
 const cart = document.querySelector('#cart');
