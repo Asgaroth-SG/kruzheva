@@ -71,7 +71,6 @@
 .support-chat-success h2 { font-size:21px; text-align:center; margin:0 0 12px; }
 .support-chat-reference { background:#f3f1f7; border-radius:9px; padding:12px; text-align:center; overflow-wrap:anywhere; }
 .support-chat-success { margin:0 0 12px; }
-@media(max-width:760px) { .support-chat .support-chat-panel:not([hidden]) { max-height:calc(var(--visible-height,100dvh) - 24px); } .support-chat-body { scroll-padding-block:12px; } .support-chat-actions a { min-height:44px; } }
 
 .support-chat-head,.support-chat-footer { flex:none; }
 .support-chat-body { min-height:0; }
@@ -94,3 +93,33 @@
 .support-chat .support-chat-form :is(input,textarea)[aria-invalid="true"]:focus { outline:2px solid #a13e4e; outline-offset:0; box-shadow:none; border-color:#a13e4e; }
 
 .support-success-mark { display:none; }
+
+/* Desktop non-modal dialog retains the original floating layout. */
+.support-chat-panel { inset:auto; right:0; bottom:66px; margin:0; padding:0; color:inherit; }
+.support-chat-panel:not([open]) { display:none; }
+@media(max-width:760px) {
+ .support-chat { right:12px; bottom:12px; }
+ .support-chat-toggle { width:52px; min-height:52px; padding:0; justify-content:center; transition:opacity .2s,visibility .2s; }
+ .support-chat-toggle span { display:none; }
+ body.help-cart-obscures .support-chat:has(.support-chat-panel[hidden]) .support-chat-toggle { opacity:0; pointer-events:none; visibility:hidden; }
+ body:has(dialog[open]:not(.support-chat-panel)) .support-chat-toggle { visibility:hidden; }
+ html.support-modal-open,html.support-modal-open body { overflow:hidden; overscroll-behavior:none; }
+ .support-chat .support-chat-panel[open] { position:fixed; inset:auto; top:var(--help-top,0px); left:0; right:0; width:100%; height:var(--help-height,100dvh); max-width:none; max-height:none; margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:white; display:flex; flex-direction:column; }
+ .support-chat-panel::backdrop { background:#fff; }
+ .support-chat-panel .support-chat-head { flex:none; grid-template-columns:82px minmax(0,1fr) 44px; padding:10px 12px; }
+ .support-chat-panel .support-chat-close { width:44px; height:44px; }
+ .support-chat-panel .support-chat-body { flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px; scroll-padding:12px; }
+ .support-chat-panel .support-chat-footer { flex:none; padding-bottom:max(16px,env(safe-area-inset-bottom)); }
+ .support-chat-panel[data-screen="form"] .support-chat-head { grid-template-columns:44px minmax(0,1fr) 44px; }
+ .support-chat-panel[data-screen="success"] .support-chat-head { grid-template-columns:minmax(0,1fr) 44px; }
+ .support-chat-panel:is([data-screen="form"],[data-screen="success"]) .support-chat-head-copy small { display:none; }
+ .support-chat-panel .support-chat-form { margin:0; padding:0; border:0; }
+ .support-chat-panel .support-chat-form textarea { resize:none; }
+ .support-chat-panel .support-chat-form button[type=submit] { min-height:48px; }
+ .support-chat-panel .support-chat-actions a { min-height:44px; }
+ .support-chat-panel[data-screen="success"] .support-chat-success { margin:24px 0 20px; text-align:center; }
+ .support-chat-panel .support-success-mark { display:grid; place-items:center; width:64px; height:64px; margin:0 auto 20px; border-radius:50%; background:#e5f2e9; color:#34794f; }
+ .support-chat-panel .support-mail-confirmed.system-message { background:none; border:0; padding:8px 0; color:#535b75; display:block; text-align:center; }
+ .support-chat-panel .support-mail-confirmed .system-message-icon { display:none; }
+ .support-chat-panel .support-mail-confirmed strong { font-weight:400; }
+}
