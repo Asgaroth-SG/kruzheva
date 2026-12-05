@@ -253,3 +253,5 @@
  .booking-page #saved-tickets-dialog[open] { min-height:0; }
  .support-chat .support-chat-panel:not([hidden]) { max-height:calc(var(--visible-height,100dvh) - 24px); }
 }
+
+@media(max-width:760px) { body.help-cart-obscures .support-chat:has(.support-chat-panel[hidden]) { visibility:hidden; } }
