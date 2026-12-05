@@ -89,7 +89,7 @@
   .hero .hero-actions .hero-tickets-link:not([hidden]) { align-self: center; }
   .hero .event-fact > div { display: grid; gap: 2px; }
   body .event-description-section { padding-block: 24px; }
-  body footer { padding-block: 24px 64px; }
+  body footer { padding-block: 24px 32px; }
   body footer .footer-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   body footer .footer-grid > div:first-child { grid-column: 1/-1; }
   body.booking-page:has(.mobile-cart) footer { padding-bottom: calc(var(--mobile-cart-height,110px) + 64px); }
@@ -145,7 +145,7 @@
 @media (max-width:760px) {
   body.booking-page dialog.booking-dialog[open] {
     position:fixed; inset:auto; left:50%; top:calc(var(--visible-top,0px) + var(--visible-height,100dvh)/2);
-    transform:translate(-50%,-50%); margin:0;
+    transform:translate(-50%,-50%); margin:0; min-height:0; overflow-y:auto;
     max-height:calc(var(--visible-height,100dvh) - 24px);
     box-sizing:border-box;
   }
@@ -154,12 +154,12 @@
   .booking-page #booking-dialog .mobile-dialog-content { padding-top:16px; scroll-padding-top:52px; }
   .booking-page #booking-dialog .booking-step-header { padding-right:42px; }
   .booking-page dialog input:not([type=checkbox]):focus,
-  .support-chat-form :is(input:not([type=checkbox]),textarea):focus { outline:2px solid #694c8d; outline-offset:1px; }
+  .support-chat-form :is(input:not([type=checkbox]),textarea):focus { outline:2px solid #694c8d; outline-offset:0; box-shadow:none; }
   .support-chat:has(.support-chat-panel:not([hidden])) { visibility:visible; }
   body:has(dialog[open]) .support-chat { visibility:hidden; }
   .support-chat:has(.support-chat-panel:not([hidden])) .support-chat-toggle { visibility:hidden; }
   .support-chat .support-chat-panel:not([hidden]) {
-    position:fixed; inset:auto; right:12px; top:calc(var(--visible-top,0px) + 12px);
+    position:fixed; inset:auto; right:12px; bottom:calc(var(--visible-bottom,0px) + 12px); top:auto;
     width:min(380px,calc(100vw - 24px)); max-height:calc(var(--visible-height,100dvh) - 24px);
   }
   .support-chat-body { min-height:0; }
@@ -230,7 +230,6 @@
 
 /* Keep the help launcher away from checkout controls on mobile. */
 @media (max-width:760px) {
-  body.booking-page:has(#cart:not(.mobile-cart)) .support-chat:has(.support-chat-panel[hidden]) { position:static; display:flex; justify-content:flex-end; margin:12px 18px; }
   body.booking-page:has(#cart:not(.mobile-cart)) .support-chat .support-chat-panel:not([hidden]) { position:fixed; }
   body.booking-page:has(dialog[open]) .support-chat { visibility:hidden; }
   #saved-tickets-dialog .saved-ticket-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
@@ -242,5 +241,15 @@
 #saved-tickets-dialog .saved-search-result-actions > button { width:100%; min-height:44px; }
 @media(max-width:760px) {
  body.booking-page dialog.booking-dialog[open] { max-height:calc(var(--visible-height,100dvh) - 32px); }
+ .support-chat .support-chat-panel:not([hidden]) { max-height:calc(var(--visible-height,100dvh) - 24px); }
+}
+
+#saved-tickets-dialog .saved-search-result { display:block; background:none; border:0; padding:0; }
+#saved-tickets-dialog .saved-search-copy { margin:0 0 16px; line-height:1.5; }
+#saved-tickets-dialog .saved-search-result-actions { display:grid; grid-template-columns:minmax(0,1fr); }
+@media(max-width:760px) {
+ body.booking-page .support-chat { bottom:calc(var(--help-clearance,0px) + 12px); }
+ body.booking-page dialog.booking-dialog[open] { top:var(--visible-top,0px); bottom:var(--visible-bottom,0px); left:0; right:0; transform:none; margin:auto; max-height:calc(var(--visible-height,100dvh) - 24px); }
+ .booking-page #saved-tickets-dialog[open] { min-height:0; }
  .support-chat .support-chat-panel:not([hidden]) { max-height:calc(var(--visible-height,100dvh) - 24px); }
 }
