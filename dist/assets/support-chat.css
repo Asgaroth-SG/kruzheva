@@ -133,3 +133,17 @@
  .support-chat-panel[data-screen="form"] .support-submit-footer { padding-bottom:12px; }
  .support-chat-panel .support-chat-head { grid-row:1; }
 }
+
+/* Keep focused fields legible without a second outline. */
+.support-chat .support-chat-form :is(input:not([type=checkbox]),textarea):focus {
+ outline:2px solid #694c8d; outline-offset:-2px; border-color:#694c8d; box-shadow:none;
+}
+.support-chat .support-chat-form :is(input:not([type=checkbox]),textarea)[aria-invalid="true"]:focus {
+ outline-color:#a13e4e; border-color:#a13e4e;
+}
+@media (max-width:760px) and (max-height:500px) {
+ .support-chat-panel[data-screen="form"] .support-chat-body { padding:10px 16px 12px; scroll-padding:8px; }
+ .support-chat-panel[data-screen="form"] .support-chat-form { gap:7px; }
+ .support-chat-panel[data-screen="form"] .support-chat-form textarea { min-height:64px; height:64px; }
+ .support-chat-panel[data-screen="form"] .support-submit-footer { padding:8px 16px; }
+}
