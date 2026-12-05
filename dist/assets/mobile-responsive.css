@@ -248,10 +248,18 @@
 #saved-tickets-dialog .saved-search-copy { margin:0 0 16px; line-height:1.5; }
 #saved-tickets-dialog .saved-search-result-actions { display:grid; grid-template-columns:minmax(0,1fr); }
 @media(max-width:760px) {
- body.booking-page .support-chat { bottom:calc(var(--help-clearance,0px) + 12px); }
- body.booking-page dialog.booking-dialog[open] { top:var(--visible-top,0px); bottom:var(--visible-bottom,0px); left:0; right:0; transform:none; margin:auto; max-height:calc(var(--visible-height,100dvh) - 24px); }
+ body.booking-page .support-chat { position:fixed; right:12px; bottom:calc(var(--help-clearance,0px) + 12px); margin:0; }
+ body.booking-page dialog.booking-dialog[open] { top:var(--visible-top,0px); bottom:var(--visible-bottom,0px); left:0; right:0; transform:none; margin:auto; height:fit-content; max-height:calc(var(--visible-height,100dvh) - 24px); }
  .booking-page #saved-tickets-dialog[open] { min-height:0; }
  .support-chat .support-chat-panel:not([hidden]) { max-height:calc(var(--visible-height,100dvh) - 24px); }
 }
 
 @media(max-width:760px) { body.help-cart-obscures .support-chat:has(.support-chat-panel[hidden]) { visibility:hidden; } }
+
+@media(max-width:760px) {
+ .booking-page :is(.close-dialog,.close-saved-tickets) { display:grid; place-items:center; width:44px; height:44px; min-width:44px; min-height:44px; border:1px solid #d8d4e2; border-radius:10px; background:transparent; color:#565169; padding:0; }
+ .booking-page :is(.close-dialog,.close-saved-tickets) svg { width:20px; height:20px; }
+ .booking-page #saved-tickets-dialog .close-saved-tickets { top:8px; right:8px; }
+ body.booking-page:has(.mobile-cart) footer { padding-bottom:calc(var(--mobile-cart-height,0px) + 32px); }
+ .support-chat .support-chat-footer[hidden] { display:none !important; }
+}
