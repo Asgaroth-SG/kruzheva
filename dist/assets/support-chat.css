@@ -72,3 +72,12 @@
 .support-chat-reference { background:#f3f1f7; border-radius:9px; padding:12px; text-align:center; overflow-wrap:anywhere; }
 .support-chat-success { margin:0 0 12px; }
 @media(max-width:760px) { .support-chat .support-chat-panel:not([hidden]) { max-height:calc(var(--visible-height,100dvh) - 24px); } .support-chat-body { scroll-padding-block:12px; } .support-chat-actions a { min-height:44px; } }
+
+.support-chat-head,.support-chat-footer { flex:none; }
+.support-chat-body { min-height:0; }
+.support-chat-footer { padding:12px 16px 16px; border-top:1px solid #e5e2ec; background:#fff; }
+.support-chat-success h2 { font-weight:750; }
+.support-chat-reference span,.support-chat-reference strong { display:block; }
+.support-chat-reference strong { margin-top:5px; }
+.support-chat-reference { margin-bottom:10px; }
+.support-chat-form :is(input:not([type=checkbox]),textarea):focus { outline:2px solid #694c8d; outline-offset:0; box-shadow:none; }
