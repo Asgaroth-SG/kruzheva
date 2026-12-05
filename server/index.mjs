@@ -434,7 +434,13 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/support' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка сообщений временно недоступна. Попробуйте позже или откройте страницу «Контакты».')
       const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      if (limited('support-ip', ip, 3, 1800000)) return fail(res, 429, 'Слишком много сообщений. Попробуйте позже.')
+      const retryAfter = transaction(() => {
+        const wait = rateLimitWait('support-ip', ip, 3, 1800000)
+        if (wait) return wait
+        consumeRateLimit('support-ip', ip, 3, 1800000)
+        return 0
+      })
+      if (retryAfter) return send(res, 429, { error: 'Слишком много сообщений.', retryAfter })
       const { name, email, message, page, trap, consent } = await body(req, 4096)
       if (trap) return send(res, 200, { ok: true })
       const cleanName = typeof name === 'string' ? name.trim() : ''
