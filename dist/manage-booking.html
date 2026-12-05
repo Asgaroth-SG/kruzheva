@@ -15,17 +15,20 @@
 <link rel="stylesheet" href="./assets/system-messages.css?v=1">
 <link rel="stylesheet" href="./assets/interface.css?v=1">
 <link rel="stylesheet" href="./assets/invitation-flow-ui.css?v=1">
-  <link rel="stylesheet" href="./assets/mobile-responsive.css?v=saved-mobile-1">
+  <link rel="stylesheet" href="./assets/mobile-responsive.css?v=mobile-polish-1">
 </head>
 <body class="manage-booking-page">
   <main class="manage-booking-card" aria-labelledby="manage-heading">
     <header class="manage-header">
+      <div class="manage-toolbar">
       <span class="eyebrow">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use id="manage-step-icon" href="./assets/invitation-flow-icons.svg#ticket"></use></svg>
         <span class="manage-eyebrow-text">Электронное приглашение</span>
       </span>
+      <svg class="manage-selection-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 2 2 3-4m3 3h10M3 12l2 2 3-4m3 3h10M3 18l2 2 3-4m3 3h10"/></svg>
       <h1 id="manage-heading" tabindex="-1">Управление приглашениями</h1>
       <a class="manage-mobile-close" href="./hall.html" aria-label="Вернуться к схеме зала"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></a>
+      </div>
       <p id="manage-event" class="manage-booking-event" hidden></p>
       <p id="manage-concert-status" class="system-message" role="status" hidden></p>
     </header>
