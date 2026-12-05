@@ -55,7 +55,7 @@ showFormValidation(form, status, {
 const greeting = root.querySelector('.support-chat-greeting')
 const back = document.createElement('button')
 back.type = 'button'
-back.className = 'support-chat-write'
+back.className = 'support-chat-write support-chat-back'
 back.textContent = '← Вернуться к вопросам'
 back.hidden = true
 form.before(back)
@@ -74,6 +74,9 @@ function showScreen(screen) {
   form.hidden = screen !== 'form'
   success.hidden = screen !== 'success'
   back.hidden = questions
+  back.classList.toggle('support-chat-back-primary', screen === 'success')
+  if (screen === 'success') success.after(back)
+  else form.before(back)
   root.querySelector('.support-chat-body').scrollTop = 0
 }
 back.addEventListener('click', () => { showScreen('questions'); write.focus() })
@@ -124,6 +127,7 @@ root.querySelectorAll('[data-topic]').forEach(button => {
   arrow.className = 'support-chat-option-arrow'
   arrow.setAttribute('aria-hidden', 'true')
   arrow.textContent = '›'
+  button.setAttribute('aria-expanded', 'false')
   button.replaceChildren(icon, label, arrow)
 })
 const order = onHall ? ['seats', 'code', 'tickets', 'recovery', 'change']
@@ -177,9 +181,7 @@ root.querySelectorAll('[data-topic]').forEach(button => button.addEventListener(
   options.querySelectorAll('[data-topic]').forEach(item => item.setAttribute('aria-expanded',String(item === button)))
   button.after(answer)
   answer.replaceChildren()
-  const heading = document.createElement('strong')
   const copy = document.createElement('p')
-  heading.textContent = title
   copy.textContent = body
   const links = document.createElement('div')
   links.className = 'support-chat-actions'
@@ -200,7 +202,7 @@ root.querySelectorAll('[data-topic]').forEach(button => button.addEventListener(
     }
     links.append(link)
   }
-  answer.append(heading, copy, links)
+  answer.append(copy, links)
   answer.hidden = false
   answer.scrollIntoView({ block: 'nearest' })
 }))
@@ -233,8 +235,16 @@ form.addEventListener('submit', async event => {
       return
     }
     form.reset()
-    systemMessage(success, result.confirmationSent ? 'success' : 'warning',
-      `Обращение № ${result.reference} принято`,
+    success.replaceChildren()
+    const heading = document.createElement('h2')
+    heading.textContent = 'Обращение принято'
+    const reference = document.createElement('p')
+    reference.className = 'support-chat-reference'
+    reference.textContent = 'Номер обращения: ' + result.reference
+    const notice = document.createElement('div')
+    success.append(heading, reference, notice)
+    systemMessage(notice, result.confirmationSent ? 'success' : 'warning',
+      result.confirmationSent ? 'Письмо отправлено' : 'Сохраните номер обращения',
       result.confirmationSent ? 'Письмо с номером обращения отправлено на вашу почту.'
         : 'Не удалось отправить письмо с номером обращения. Сохраните номер, чтобы уточнить статус.')
     status.replaceChildren()
