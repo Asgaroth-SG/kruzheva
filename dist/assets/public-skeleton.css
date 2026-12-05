@@ -101,3 +101,18 @@
   .public-content-ready :is(.hero-copy, .event-facts, .contact-hero-copy, .contact-help > :not(.skeleton-contact-help), #hall, #demo-event-summary) { animation: none !important; }
   .public-skeleton { transition: none; }
 }
+
+/* Invitation loading uses the same shimmer as other public pages. */
+.skeleton-ticket { --skeleton-base: #e3e3ed; --skeleton-light: #f0eff6; width: min(100%, 560px); margin-inline: auto; }
+.skeleton-ticket-card { border: 1px solid #dedee9; border-radius: 16px; background: #f0f0f6; overflow: hidden; }
+.skeleton-ticket-details { padding: 24px; display: grid; gap: 14px; }
+.skeleton-ticket-caption { width: 72%; height: 14px; }
+.skeleton-ticket-title { width: 95%; height: 28px; }
+.skeleton-ticket-title.short { width: 65%; }
+.skeleton-ticket-copy { width: 90%; height: 16px; }
+.skeleton-ticket-copy.short { width: 65%; }
+.skeleton-ticket-seat { width: 36%; height: 28px; margin-top: 16px; }
+.skeleton-ticket-code { border-top: 1px dashed #d4d4e0; padding: 20px; display: grid; justify-items: center; gap: 14px; }
+.skeleton-ticket-qr { width: min(180px, 70%); aspect-ratio: 1; }
+.skeleton-ticket-action { height: 48px; margin-top: 16px; }
+.skeleton-ticket.public-skeleton[hidden] { display: none !important; }
