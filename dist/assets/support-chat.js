@@ -28,7 +28,7 @@ root.innerHTML = `
       <form class="support-chat-form" hidden>
         <label>Ваше имя<input name="name" autocomplete="name" minlength="2" maxlength="80" required></label>
         <label>Электронная почта<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-        <label>Сообщение<textarea name="message" minlength="10" maxlength="2000" required placeholder="Опишите вопрос. Не указывайте пароль и данные банковской карты."></textarea></label>
+        <label>Сообщение<textarea name="message" maxlength="2000" required placeholder="Опишите вопрос. Не указывайте пароль и данные банковской карты."></textarea></label>
         <label class="support-chat-consent"><input name="consent" type="checkbox" required><span>Согласен на обработку данных для ответа на обращение. <a href="./privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a></span></label>
         <div class="support-chat-trap" aria-hidden="true"><label>Сайт<input name="website" tabindex="-1" autocomplete="off"></label></div>
         <p class="support-chat-status" role="status"></p>
@@ -51,12 +51,22 @@ footer.hidden = true
 panel.append(footer)
 footer.append(write, fallback)
 const status = root.querySelector('.support-chat-status')
-showFormValidation(form, status, {
-  name: 'Укажите ваше имя.',
-  email: 'Проверьте адрес электронной почты, на который можно ответить.',
-  message: 'Опишите ваш вопрос. В сообщении должно быть не менее 10 символов.',
-  consent: 'Отметьте согласие на обработку данных, чтобы отправить сообщение.',
-})
+const errors = {name:'Укажите ваше имя.',email:'Проверьте адрес электронной почты.',message:'Введите сообщение.',consent:'Подтвердите согласие.'}
+form.noValidate = true
+function validateField(field) {
+  const label = field.closest('label')
+  if (!label || !errors[field.name]) return true
+  const valid = field.validity.valid && (field.type === 'checkbox' || Boolean(field.value.trim()))
+  let error = label.querySelector('.support-field-error')
+  if (!error) { error = document.createElement('span'); error.className = 'support-field-error'; error.id = 'support-error-' + field.name; label.append(error) }
+  error.textContent = valid ? '' : errors[field.name]
+  error.hidden = valid
+  field.setAttribute('aria-invalid', String(!valid))
+  if (!valid) field.setAttribute('aria-describedby', error.id)
+  else field.removeAttribute('aria-describedby')
+  return valid
+}
+form.addEventListener('input', event => { if (event.target.getAttribute('aria-invalid') === 'true') validateField(event.target) })
 const greeting = root.querySelector('.support-chat-greeting')
 const back = document.createElement('button')
 back.type = 'button'
@@ -64,6 +74,14 @@ back.className = 'support-chat-write support-chat-back'
 back.textContent = '← Вернуться к вопросам'
 back.hidden = true
 form.before(back)
+const headBack = document.createElement('button')
+headBack.type = 'button'
+headBack.className = 'support-chat-head-back'
+headBack.textContent = '‹'
+headBack.setAttribute('aria-label','Вернуться к вопросам')
+headBack.hidden = true
+root.querySelector('.support-chat-head').prepend(headBack)
+headBack.addEventListener('click', () => { showScreen('questions'); write.focus() })
 const success = document.createElement('div')
 success.className = 'support-chat-success'
 success.setAttribute('role','status')
@@ -79,7 +97,10 @@ function showScreen(screen) {
   fallback.hidden = !questions || mailAvailable
   form.hidden = screen !== 'form'
   success.hidden = screen !== 'success'
-  back.hidden = questions
+  panel.dataset.screen = screen
+  headBack.hidden = screen !== 'form'
+  root.querySelector('.support-chat-head-copy strong').textContent = screen === 'form' ? 'Написать организатору' : 'Чем помочь?'
+  back.hidden = screen !== 'success'
   back.classList.toggle('support-chat-back-primary', screen === 'success')
   if (screen === 'success') success.after(back)
   else form.before(back)
@@ -213,10 +234,11 @@ root.querySelectorAll('[data-topic]').forEach(button => button.addEventListener(
   answer.scrollIntoView({ block: 'nearest' })
 }))
 
-write.addEventListener('click', () => { showScreen('form'); form.elements.namedItem('name').focus() })
+write.addEventListener('click', () => { showScreen('form'); headBack.focus() })
 form.addEventListener('submit', async event => {
   event.preventDefault()
-  if (!form.reportValidity()) return
+  const invalid = [...form.elements].filter(field => errors[field.name] && !validateField(field))
+  if (invalid.length) { invalid[0].focus(); return }
   const button = form.querySelector('[type=submit]')
   button.disabled = true
   systemMessage(status, 'info', 'Отправляем сообщение', 'Подождите, пока завершится отправка.')
@@ -241,6 +263,7 @@ form.addEventListener('submit', async event => {
       return
     }
     form.reset()
+    form.querySelectorAll('.support-field-error').forEach(el => { el.hidden = true; el.textContent = '' })
     success.replaceChildren()
     const heading = document.createElement('h2')
     heading.textContent = 'Обращение принято'
