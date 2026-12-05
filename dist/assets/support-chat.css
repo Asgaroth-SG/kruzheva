@@ -104,12 +104,12 @@
  body.help-cart-obscures .support-chat:has(.support-chat-panel[hidden]) .support-chat-toggle { opacity:0; pointer-events:none; visibility:hidden; }
  body:has(dialog[open]:not(.support-chat-panel)) .support-chat-toggle { visibility:hidden; }
  html.support-modal-open,html.support-modal-open body { overflow:hidden; overscroll-behavior:none; }
- .support-chat .support-chat-panel[open] { position:fixed; inset:auto; top:var(--help-top,0px); left:0; right:0; width:100%; height:var(--help-height,100dvh); max-width:none; max-height:none; margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:white; display:flex; flex-direction:column; }
+ .support-chat .support-chat-panel[open] { position:fixed; inset:auto; top:var(--help-top,0px); left:0; right:0; width:100%; height:var(--help-height,100dvh); max-width:none; max-height:none; margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:white; display:grid; grid-template-rows:auto minmax(0,1fr) auto; align-content:stretch; }
  .support-chat-panel::backdrop { background:#fff; }
  .support-chat-panel .support-chat-head { flex:none; grid-template-columns:82px minmax(0,1fr) 44px; padding:10px 12px; }
  .support-chat-panel .support-chat-close { width:44px; height:44px; }
- .support-chat-panel .support-chat-body { flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px; scroll-padding:12px; }
- .support-chat-panel .support-chat-footer { flex:none; padding-bottom:max(16px,env(safe-area-inset-bottom)); }
+ .support-chat-panel .support-chat-body { grid-row:2; min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px; scroll-padding:12px; }
+ .support-chat-panel .support-chat-footer { grid-row:3; align-self:end; padding-bottom:max(16px,env(safe-area-inset-bottom)); }
  .support-chat-panel[data-screen="form"] .support-chat-head { grid-template-columns:44px minmax(0,1fr) 44px; }
  .support-chat-panel[data-screen="success"] .support-chat-head { grid-template-columns:minmax(0,1fr) 44px; }
  .support-chat-panel:is([data-screen="form"],[data-screen="success"]) .support-chat-head-copy small { display:none; }
@@ -128,6 +128,8 @@
 .support-submit-footer button:disabled { opacity:.6; cursor:not-allowed; }
 .support-limit-notice { margin:0 0 8px; color:#795b28; font-size:13px; text-align:center; }
 @media(max-width:760px) {
- .support-chat-panel .support-submit-footer { flex:none; padding:10px 16px max(10px,env(safe-area-inset-bottom)); }
- .support-chat-panel[data-screen="form"] .support-chat-body { min-height:0; }
+ .support-chat-panel .support-submit-footer { flex:none; padding:10px 16px 12px; margin:0; align-self:end; }
+ .support-chat-panel[data-screen="form"] .support-chat-body { min-height:0; padding-bottom:16px; }
+ .support-chat-panel[data-screen="form"] .support-submit-footer { padding-bottom:12px; }
+ .support-chat-panel .support-chat-head { grid-row:1; }
 }
