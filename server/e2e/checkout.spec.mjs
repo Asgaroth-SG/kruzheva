@@ -1,0 +1,153 @@
+import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
+import { createServer, request } from 'node:http'
+import { registerHooks } from 'node:module'
+import { extname, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+import { expect, test } from '@playwright/test'
+
+const staticRoot = fileURLToPath(new URL('../../dist', import.meta.url))
+const contentTypes = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json',
+  '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+}
+const eventId = 'test-01-event'
+const seatId = 'P-1-1'
+const email = 'checkout@example.test'
+const mail = globalThis.test01Mail = { codes: [], tickets: [] }
+let front, api, database, origin
+
+test.beforeAll(async () => {
+  // Serve the committed static build and forward API traffic, as on the deployed site.
+  front = createServer(async (req, res) => {
+    try {
+      const path = new URL(req.url, origin).pathname
+      if (path.startsWith('/api/')) {
+        const upstream = request({
+          host: '127.0.0.1', port: api.address().port,
+          path: req.url, method: req.method, headers: req.headers,
+        }, response => {
+          res.writeHead(response.statusCode, response.headers)
+          response.pipe(res)
+        })
+        upstream.on('error', () => res.writeHead(502).end())
+        req.pipe(upstream)
+        return
+      }
+      const file = resolve(staticRoot, '.' + decodeURIComponent(path))
+      if (!file.startsWith(staticRoot + sep)) return res.writeHead(404).end()
+      const body = await readFile(file)
+      res.writeHead(200, { 'Content-Type': contentTypes[extname(file)] || 'application/octet-stream' }).end(body)
+    } catch (error) {
+      res.writeHead(error.code === 'ENOENT' ? 404 : 500).end()
+    }
+  }).listen(0, '127.0.0.1')
+  await once(front, 'listening')
+  origin = 'http://127.0.0.1:' + front.address().port
+  Object.assign(process.env, {
+    PORT: '0', SITE_ORIGIN: origin, DB_PATH: ':memory:',
+    ADMIN_PASSWORD: 'test-01-local-fixture', EVENT_TIME_ZONE: 'Europe/Ulyanovsk',
+  })
+  const stub = 'data:text/javascript,' + encodeURIComponent(`
+    const mail = globalThis.test01Mail
+    export const mailEnabled = true
+    export async function sendEmailVerificationCode(email, code) { mail.codes.push({ email, code }) }
+    export async function sendTicketMail(email, entries) { mail.tickets.push({ email, entries }) }
+    export async function sendCancellationMail() {}
+    export async function sendSupportMail() {}
+    export async function sendSupportConfirmation() {}
+  `)
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      return specifier === './mailer.mjs' ? { url: stub, shortCircuit: true } : next(specifier, context)
+    },
+  })
+  try {
+    ;({ server: api, database } = await import('../index.mjs'))
+  } finally {
+    hook.deregister()
+  }
+  if (!api.listening) await once(api, 'listening')
+  const venue = { id: 'test-hall', name: 'Проверочный зал', address: '', sections: [
+    { key: 'P', name: 'Партер', rows: 3, width: 6, aisle: false },
+  ] }
+  const published = {
+    id: eventId, title: 'Проверочный концерт',
+    date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+    time: '17:00', venue, theme: {}, contacts: {},
+  }
+  database.prepare('UPDATE workspace SET value=? WHERE id=1').run(JSON.stringify({
+    activeEventId: eventId, venues: [venue],
+    events: [{ ...published, venueId: venue.id, published }],
+  }))
+})
+
+test.afterAll(async () => {
+  await Promise.all([front, api].filter(Boolean).map(server =>
+    new Promise(resolve => server.close(resolve))))
+  database?.close()
+})
+
+test('Зритель оформляет и отменяет электронное приглашение', async ({ context, page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await context.route('**/*', route =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  const hall = origin + '/hall.html?event=' + eventId
+  const seat = page.locator('button[data-seat="' + seatId + '"]')
+
+  await test.step('Выбрать место и запросить код по почте', async () => {
+    await page.goto(hall)
+    await expect(seat).toBeEnabled()
+    await seat.click()
+    await page.getByRole('button', { name: 'Получить приглашение', exact: true }).click()
+    // Mirror the form's minimum time before accepting a visitor's submission.
+    const formReady = delay(1250)
+    await page.getByLabel('Фамилия', { exact: true }).fill('Иванова')
+    await page.getByLabel('Имя', { exact: true }).fill('Анна')
+    await page.getByLabel('Номер телефона', { exact: true }).fill('+7 900 123-45-67')
+    await page.getByLabel('Адрес почты', { exact: true }).fill(email)
+    await page.locator('#guest-consent').check()
+    await formReady
+    await page.getByRole('button', { name: 'Продолжить', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Код из письма', exact: true })).toBeVisible()
+    await expect(page.locator('#ticket-checkout-time')).toBeVisible()
+    expect(mail.codes.map(message => message.email)).toEqual([email])
+    expect(mail.tickets).toHaveLength(0)
+    expect(database.prepare('SELECT count(*) AS count FROM ticket_links').get().count).toBe(0)
+  })
+
+  await test.step('Подтвердить почту и открыть выданное приглашение', async () => {
+    await page.getByRole('textbox', { name: 'Код из письма', exact: true }).fill(mail.codes[0].code)
+    await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click()
+    await expect(page.locator('#ticket-heading')).toBeVisible()
+    await expect(page.locator('#seat-invitation-list > li')).toHaveCount(1)
+    expect(mail.tickets.map(message => message.email)).toEqual([email])
+    const [ticket] = mail.tickets[0].entries
+    expect(mail.tickets[0].entries).toHaveLength(1)
+    expect(ticket.record.places.map(place => place.id)).toEqual([seatId])
+    await page.goto(ticket.link)
+    await expect(page.getByText('Иванова Анна', { exact: true })).toBeVisible()
+    await page.goto(hall)
+    await expect(seat).toHaveClass(/\boccupied\b/)
+    await expect(seat).toBeDisabled()
+  })
+
+  await test.step('Отменить приглашение по ссылке из письма', async () => {
+    await page.goto(mail.tickets[0].entries[0].manageLink)
+    await page.getByRole('button', { name: 'Подтвердить отмену', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Приглашение отменено', exact: true })).toBeVisible()
+  })
+
+  await test.step('Убедиться, что освобождённое место снова можно выбрать', async () => {
+    await page.goto(hall)
+    await expect(seat).not.toHaveClass(/\boccupied\b/)
+    await expect(seat).toBeEnabled()
+    await seat.click()
+    await expect(page.locator('#cart-count')).toContainText('Выбрано 1')
+    expect(errors).toEqual([])
+  })
+})
