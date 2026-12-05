@@ -98,7 +98,7 @@ function showScreen(screen) {
   form.hidden = screen !== 'form'
   success.hidden = screen !== 'success'
   panel.dataset.screen = screen
-  headBack.hidden = questions
+  headBack.hidden = questions || (screen === 'success' && mobile.matches)
   root.querySelector('.support-chat-head-copy strong').textContent = questions ? 'Чем помочь?' : 'Написать организатору'
   back.hidden = screen !== 'success'
   back.classList.toggle('support-chat-back-primary', screen === 'success')
@@ -121,12 +121,39 @@ async function checkAvailability() {
   } catch { showScreen('questions') }
 }
 
-function setOpen(open) {
+const mobile = matchMedia('(max-width:760px)')
+let locked = null
+function syncModal() {
+  const active = mobile.matches && !panel.hidden
+  if (active && !locked) {
+    locked = { x:scrollX, y:scrollY, nodes:[] }
+    for (const node of document.body.children) {
+      if (node === root || node.inert || node.matches('script,style,link')) continue
+      node.inert = true
+      locked.nodes.push(node)
+    }
+    document.documentElement.style.setProperty('--support-scroll-y', -locked.y + 'px')
+    document.documentElement.classList.add('support-modal-open')
+    panel.setAttribute('aria-modal','true')
+  } else if (!active && locked) {
+    const saved = locked
+    locked = null
+    document.documentElement.classList.remove('support-modal-open')
+    document.documentElement.style.removeProperty('--support-scroll-y')
+    saved.nodes.forEach(node => { node.inert = false })
+    panel.removeAttribute('aria-modal')
+    window.scrollTo(saved.x,saved.y)
+  }
+  headBack.hidden = panel.dataset.screen !== 'form' && (panel.dataset.screen !== 'success' || mobile.matches)
+}
+mobile.addEventListener('change',syncModal)
+function setOpen(open, restoreFocus = true) {
   panel.hidden = !open
   toggle.setAttribute('aria-expanded', String(open))
   toggle.setAttribute('aria-label', open ? 'Закрыть помощь' : 'Открыть помощь')
-  if (open) { checkAvailability(); close.focus() }
-  else toggle.focus()
+  syncModal()
+  if (open) { checkAvailability(); close.focus({preventScroll:true}) }
+  else if (restoreFocus) toggle.focus({preventScroll:true})
 }
 
 toggle.addEventListener('click', () => setOpen(panel.hidden))
@@ -224,7 +251,8 @@ root.querySelectorAll('[data-topic]').forEach(button => button.addEventListener(
     link.href = destination.href
     if (onHall && (action === 'my-tickets' || action === 'recover-ticket')) {
     link.addEventListener('click', event => {
-        if (openHallDialog(action === 'recover-ticket')) { event.preventDefault(); setOpen(false) }
+        setOpen(false, false)
+        if (openHallDialog(action === 'recover-ticket')) event.preventDefault()
     })
     }
     links.append(link)
@@ -276,7 +304,12 @@ form.addEventListener('submit', async event => {
     number.textContent = result.reference
     reference.append(label, number)
     const notice = document.createElement('div')
-    success.append(heading, reference, notice)
+    const mark = document.createElement('div')
+    mark.className = 'support-success-mark'
+    mark.setAttribute('aria-hidden','true')
+    mark.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>'
+    success.append(mark, heading, reference, notice)
+    notice.classList.add(result.confirmationSent ? 'support-mail-confirmed' : 'support-mail-warning')
     systemMessage(notice, result.confirmationSent ? 'success' : 'warning',
       result.confirmationSent ? 'Подтверждение отправлено на вашу почту' : 'Сохраните номер обращения',
       result.confirmationSent ? ''
