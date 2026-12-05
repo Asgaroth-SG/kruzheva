@@ -436,7 +436,7 @@ export const server = createServer(async (req, res) => {
       const cleanEmail = typeof email === 'string' ? email.trim() : ''
       const cleanMessage = typeof message === 'string' ? message.trim() : ''
       const cleanPage = typeof page === 'string' ? page.slice(0, 300) : ''
-      if (consent !== true || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanMessage.length < 10 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
+      if (consent !== true || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanMessage.length < 1 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
       const reference = `KR-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(5).toString('hex').toUpperCase()}`
       try {
         await sendSupportMail({ name: cleanName, email: cleanEmail, message: cleanMessage, page: cleanPage, reference })
@@ -722,6 +722,11 @@ export const server = createServer(async (req, res) => {
         }
         if (consumeRateLimit('recovery-code-ip', ip, 6, 1800000) ||
             consumeRateLimit('recovery-code-address', email, 3, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
+        if (!previous) {
+          const exists = db.prepare('SELECT value FROM reservations WHERE event_id=?').all(eventId)
+            .some(row => { const record = JSON.parse(row.value); return record.emailVerified !== false && record.email?.trim().toLowerCase() === email && record.places?.length; });
+          if (!exists) return send(res, 200, { ok: true, notFound: true });
+        }
         let code, digest
         do {
           code = String(randomInt(1000000)).padStart(6, '0')
