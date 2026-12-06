@@ -539,6 +539,8 @@ async function validateWorkspace(workspace, previous) {
   if (workspace.events.some((event) => !event || typeof event.id !== 'string' || !event.id || typeof event.title !== 'string') || workspace.venues.some((venue) => !venue || typeof venue.id !== 'string' || !venue.id || !Array.isArray(venue.sections))) throw new PublicHttpError(400, 'Некорректная структура данных.')
   if (new Set(workspace.events.map(event => event.id)).size !== workspace.events.length)
     throw new PublicHttpError(400, 'Идентификаторы событий должны быть уникальными.')
+  if (new Set(workspace.venues.map(venue => venue.id)).size !== workspace.venues.length)
+    throw new PublicHttpError(400, 'Идентификаторы площадок должны быть уникальными.')
   const previousEvents = new Map(previous?.events.map(event => [event.id, event]))
   const posters = new Set()
   for (const event of workspace.events) {

@@ -47,6 +47,21 @@ assert.equal(admin.status, 200)
 assert.equal((await request('/api/admin/venue?venue=patriot')).status, 401)
 assert.equal((await request('/api/admin/venue?venue=patriot', 'GET', undefined, cookie)).value.venue.id, 'patriot')
 const workspace = admin.value.workspace
+const repeatedVenue = structuredClone(workspace)
+repeatedVenue.venues.push({ ...repeatedVenue.venues[0], name: 'Копия площадки' })
+const duplicateWorkspace = await request('/api/admin/workspace', 'PUT', {
+  workspace: repeatedVenue, revision: admin.value.revision,
+}, cookie)
+assert.equal(duplicateWorkspace.status, 400)
+assert.equal(duplicateWorkspace.value.error, 'Идентификаторы площадок должны быть уникальными.')
+const duplicatePreview = await request('/api/admin/import?preview=1', 'POST', {
+  format: 'kruzheva-backup-v1', workspace: repeatedVenue, bookings: {}, blocks: {},
+}, cookie)
+assert.equal(duplicatePreview.status, 400)
+assert.equal(duplicatePreview.value.error, duplicateWorkspace.value.error)
+const afterDuplicate = await request('/api/admin/state', 'GET', undefined, cookie)
+assert.equal(afterDuplicate.value.revision, admin.value.revision)
+assert.deepEqual(afterDuplicate.value.workspace, workspace)
 const event = workspace.events[0]
 event.title = 'Проверочный концерт'
 event.date = '2027-05-17'
