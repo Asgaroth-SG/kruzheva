@@ -51,10 +51,10 @@ export async function withLocalProxy(backendPort, directory, operation) {
 
 export async function cohortTimings(mode, request, checkout, profile = 'quick') {
   assert.ok(['together', 'staggered'].includes(mode))
-  assert.ok(['quick', 'soak'].includes(profile))
-  assert.ok(profile !== 'soak' || mode === 'staggered')
-  const long = profile === 'soak'
-  const cohortSize = long ? 100 : 50
+  assert.ok(['quick', 'soak', 'soak-200'].includes(profile))
+  const long = profile !== 'quick'
+  assert.ok(!long || mode === 'staggered')
+  const cohortSize = profile === 'soak-200' ? 200 : long ? 100 : 50
   const cycles = long ? 30 : 3
   const checkoutCycles = long ? [6, 12, 18, 24, 29] : [1]
   const schedule = Array.from({ length: cycles }, (_, cycle) =>

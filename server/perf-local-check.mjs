@@ -218,17 +218,17 @@ async function runBenchmark({ directory, run = runStages, watchdogMs = 75000 } =
 
 async function runCohorts(profile = 'quick') {
   const { withLocalProxy, cohortTimings } = await import('./perf-cohort-fixture.mjs')
-  for (const mode of profile === 'soak' ? ['staggered'] : ['together', 'staggered']) {
+  for (const mode of profile !== 'quick' ? ['staggered'] : ['together', 'staggered']) {
     const directory = await mkdtemp(join(tmpdir(), 'kruzheva-cohort-'))
     try {
-      await runBenchmark({ directory, watchdogMs: profile === 'soak' ? 330000 : 75000, run: async receive => {
+      await runBenchmark({ directory, watchdogMs: profile !== 'quick' ? 330000 : 75000, run: async receive => {
         const { port } = await receive()
         await withLocalProxy(port, directory, async origin => {
           for (let i=0; i<10; i++) await requestFixture(origin, i % 2)
           await receive('start')
           const stats = await cohortTimings(mode, kind => requestFixture(origin, kind), async index => {
             await checkCheckout(origin, receive, index)
-            if (profile === 'soak') await checkCompetingSeatHolds(origin, index)
+            if (profile !== 'quick') await checkCompetingSeatHolds(origin, index)
           }, profile)
           const health = await receive('finish')
           const [hall, seats] = stats.report.map(samples => ({
@@ -389,5 +389,6 @@ else if (mode === '--fixture-server') await serveSplitFixture()
 else if (mode === '--fixture-client') await runSplitBenchmark()
 else if (mode === '--cohorts') await runCohorts()
 else if (mode === '--soak') await runCohorts('soak')
+else if (mode === '--soak-200') await runCohorts('soak-200')
 else if (!mode) await runBenchmark()
 else throw Error('Use no options or an isolated fixture mode')
