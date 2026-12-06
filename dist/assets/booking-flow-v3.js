@@ -450,11 +450,21 @@ function W() {
     O(seat);
   }
   if (seatMapMounted) refreshSeatTabStop(previousFocus);
-}addEventListener("storage",t=>{t.key!==it&&t.key!==Dt||(W(),k.open&&!st.hidden&&(updateBookingSummary(),bookingNotice("Схема зала изменилась. Проверьте выбранные места.", "warning")))});A()&&(addEventListener("kruzheva:data-updated",W),setInterval(()=>Y(a?.id).catch(()=>{}),1e4),addEventListener("focus",()=>Y(a?.id).catch(()=>{})));
-if (serverCheckout) {
-  o("#held-seat-legend").hidden = false;
-  Y(a.id).catch(() => {});
+}addEventListener("storage",t=>{t.key!==it&&t.key!==Dt||(W(),k.open&&!st.hidden&&(updateBookingSummary(),bookingNotice("Схема зала изменилась. Проверьте выбранные места.", "warning")))});let periodicSeatRefresh = null;
+function pollSeats() {
+  if (!a?.id || document.hidden || periodicSeatRefresh) return;
+  periodicSeatRefresh = Y(a.id).catch(() => {}).finally(() => { periodicSeatRefresh = null; });
 }
+if (A()) {
+  addEventListener("kruzheva:data-updated", W);
+  addEventListener("focus", pollSeats);
+  document.addEventListener("visibilitychange", pollSeats);
+  if (a?.id) {
+    setInterval(pollSeats, 10_000);
+    pollSeats();
+  }
+}
+if (serverCheckout) o("#held-seat-legend").hidden = false;
 P.addEventListener("click", async () => {
   if (bookingClosed || bookingUnavailable || !l.size || k.open || bookingInProgress) return;
   v = undefined;

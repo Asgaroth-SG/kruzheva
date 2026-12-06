@@ -456,3 +456,50 @@ test('Неизменившаяся занятость не перезаписы�
   }))
   expect(check).toEqual({ updated: true, changes: 0 })
 })
+
+test('Схема объединяет фоновые обновления и не применяет запоздалый снимок', async ({ page }) => {
+  const match = '**/api/public/seats?*'
+  let requests = 0
+  let letOldResponseGo
+  let oldSnapshotArrived
+  const gate = new Promise(resolve => { letOldResponseGo = resolve })
+  const captured = new Promise(resolve => { oldSnapshotArrived = resolve })
+  await page.route(match, async route => {
+    requests++
+    if (requests !== 1) return route.continue()
+    const original = await route.fetch()
+    const stale = await original.json()
+    stale.blocks = [{ id: 'P-1-1', section: 'Партер', row: '1', number: 1 }]
+    oldSnapshotArrived()
+    await gate
+    await route.fulfill({ json: stale })
+  })
+  try {
+    await page.goto(origin + '/hall.html?event=' + eventId)
+    await captured
+    await page.evaluate(() => {
+      for (let i=0;i<5;i++) dispatchEvent(new Event('focus'))
+    })
+    expect(requests).toBe(1)
+    await page.evaluate(async eventId => {
+      const { j: refresh } = await import('/assets/demo-events-flow-v3.js')
+      await refresh(eventId)
+    }, eventId)
+    expect(requests).toBe(2)
+    const oldResponse = page.waitForResponse(response => response.url().includes('/api/public/seats?'))
+    letOldResponseGo()
+    await oldResponse
+    const focus = hidden => page.evaluate(hidden => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+      dispatchEvent(new Event('focus'))
+    }, hidden)
+    await focus(true)
+    await expect(page.locator('button[data-seat=P-1-1]')).toBeEnabled()
+    expect(requests).toBe(2)
+    await expect.poll(async () => {
+      await focus(false)
+      return requests
+    }).toBe(3)
+  } finally { letOldResponseGo() }
+})
