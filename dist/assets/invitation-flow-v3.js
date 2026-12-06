@@ -78,37 +78,51 @@ async function showInvitation(data) {
   document.title = "Приглашение — " + (event.title || "Кружева");
 }
 
-async function validateSavedInvitation(data) {
+const verificationTimeout = () => AbortSignal.timeout(12000);
+const requestError = (message, status) => Object.assign(new Error(message), { status });
+const verificationError = "Не удалось проверить приглашение.";
+const invalidInvitation = "Это приглашение больше недоступно. Проверьте раздел «Мои приглашения».";
+
+async function validateSavedInvitation(data, signal) {
   let server = data.server;
-  if (server === undefined) {
-    const mode = await fetch("./server-mode.json", { cache: "no-store" }).catch(() => null);
-    server = mode?.ok && (await mode.json().catch(() => null))?.server === true;
+  if (typeof server !== "boolean") {
+    const mode = await fetch("./server-mode.json", { cache: "no-store", signal });
+    const configuration = mode.ok ? await mode.json().catch(() => null) : null;
+    if (typeof configuration?.server !== "boolean") throw requestError(verificationError, 503);
+    server = configuration.server;
   }
   if (!server) return;
   const { ticket, event } = data;
-  const response = await fetch("/api/public/seats?event=" + encodeURIComponent(event.id), { cache: "no-store" });
-  if (response.status === 404) throw new Error("Это приглашение больше недоступно.");
-  if (!response.ok) throw new Error("Не удалось проверить приглашение. Обновите страницу.");
-  const { reservations, timing } = await response.json();
+  const response = await fetch("/api/public/seats?event=" + encodeURIComponent(event.id), {
+    cache: "no-store", signal,
+  });
+  if (response.status === 404 || response.status === 410) throw requestError(invalidInvitation, response.status);
+  if (!response.ok) throw requestError(verificationError, response.status);
+  const { reservations, timing } = await response.json().catch(() => ({}));
+  if (!Array.isArray(reservations)) throw requestError(verificationError, 503);
   const booking = reservations.find(item => item.id === (ticket.bookingId || ticket.id));
-  if (!booking || !ticket.places.every(place => booking.places.some(active => active.id === place.id))) {
-    throw new Error("Это приглашение больше недоступно. Проверьте раздел «Мои приглашения».");
+  if (!booking || !ticket.places.every(place => booking.places?.some(active => active.id === place.id))) {
+    throw requestError(invalidInvitation, 404);
   }
   if (timing) event.timing = timing;
 }
 
 async function openInvitation() {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
+  let checking = false;
+  const signal = verificationTimeout();
   try {
     if (location.hash === "#local") {
       const data = readLocalInvitation();
       if (!data) throw new Error("Снова откройте приглашение со страницы выбора мест.");
-      await validateSavedInvitation(data);
+      checking = true;
+      await validateSavedInvitation(data, signal);
       await showInvitation(data);
       return;
     }
     if (token) {
-      const data = await claimInvitation(token);
+      checking = true;
+      const data = await claimInvitation(token, signal);
       data.server = true;
       await showInvitation(data);
       rememberInvitation(data);
@@ -117,7 +131,8 @@ async function openInvitation() {
     }
     const saved = JSON.parse(localStorage.getItem(lastTicketKey) || "null");
     if (saved?.ticket?.id && saved?.event?.id) {
-      await validateSavedInvitation(saved);
+      checking = true;
+      await validateSavedInvitation(saved, signal);
       await showInvitation(saved);
       return;
     }
@@ -125,9 +140,14 @@ async function openInvitation() {
   } catch (error) {
     get("invitation-status").hidden = true;
     const notice = get("invitation-error");
-    get("invitation-retry").hidden = !token || [400, 404, 410].includes(error.status);
-    if (error instanceof TypeError) systemMessage(notice, "error", "Не удалось открыть приглашение", systemCopy.retry);
-    else systemMessageFromText(notice, "error", error.message || "Не удалось открыть приглашение", "Откройте ссылку из письма или найдите приглашение на странице выбора мест.");
+    const expired = [400, 404, 410].includes(error.status);
+    get("invitation-retry").hidden = !checking || expired;
+    if (error instanceof TypeError || ["AbortError", "TimeoutError"].includes(error.name) || error.status >= 500) {
+      systemMessage(notice, "error", "Не удалось открыть приглашение", systemCopy.retry);
+    } else {
+      systemMessageFromText(notice, "error", error.message || "Не удалось открыть приглашение",
+        "Откройте ссылку из письма или найдите приглашение на странице выбора мест.");
+    }
   }
 }
 

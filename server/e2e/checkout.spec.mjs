@@ -305,6 +305,101 @@ test('После подтверждения почты виден весь сп�
   }
 })
 
+const slowTicket = {
+  ticket: { id: 'TEST-TICKET-01', bookingId: 'ticket-fixture-booking', guest: 'Проверочный зритель',
+    places: [{ id: 'P-1-1', section: 'Партер', row: '1', number: 1 }] },
+  event: { id: 'ticket-fixture-event', title: 'Проверочный концерт', date: '2099-12-01',
+    time: '18:00', theme: {}, venue: { name: 'Проверочный зал' } },
+}
+const claimPath = '/api/tickets/claim'
+const fixtureHash = '#token=' + 'T'.repeat(43)
+
+test('Приглашение: данные и QR скрыты, пока открывается ссылка', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const pending = page.waitForRequest(request => new URL(request.url()).pathname === claimPath)
+  await page.route(url => url.pathname === claimPath, async route => {
+    await gate
+    await route.fulfill({ json: slowTicket })
+  })
+  try {
+    await page.goto(origin + '/invitation.html' + fixtureHash, { waitUntil: 'commit' })
+    await pending
+    await expect(page.locator('#invitation-status')).toBeVisible()
+    await expect(page.locator('#invitation-qr')).toBeHidden()
+    await expect(page.locator('#invitation-guest')).toBeEmpty()
+    await expect(page.locator('#invitation-save')).toBeHidden()
+    release()
+    await expect(page.locator('#invitation-status')).toBeHidden()
+    await expect(page.locator('#invitation-guest')).toHaveText('Проверочный зритель')
+    await expect(page.locator('#invitation-qr')).toBeVisible()
+    await expect(page.locator('#invitation-save')).toBeEnabled()
+    await expect(page).toHaveURL(origin + '/invitation.html')
+  } finally { release() }
+})
+
+test('Приглашение: ожидание прерывается и кнопка повторяет запрос по той же ссылке', async ({ page }) => {
+  let count = 0
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route(url => url.pathname === claimPath, async route => {
+    if (++count === 1) {
+      await gate
+      // The first browser request has already timed out.
+      await route.abort().catch(() => {})
+    } else await route.fulfill({ json: slowTicket })
+  })
+  try {
+    await page.goto(origin + '/invitation.html' + fixtureHash, { waitUntil: 'commit' })
+    const error = page.getByRole('alert')
+    await expect(error).toContainText('Не удалось открыть приглашение', { timeout: 16000 })
+    await expect(page.locator('#invitation-content')).toBeHidden()
+    await expect(page).toHaveURL(origin + '/invitation.html' + fixtureHash)
+    release()
+    await page.getByRole('button', { name: 'Попробовать ещё раз' }).click()
+    await expect(page.locator('#invitation-guest')).toHaveText('Проверочный зритель')
+    await expect(page).toHaveURL(origin + '/invitation.html')
+    expect(count).toBe(2)
+  } finally { release() }
+})
+
+test('Приглашение: истёкшая ссылка не предлагает повторять запрос', async ({ page }) => {
+  await page.route(url => url.pathname === claimPath, route => route.fulfill({
+    status: 410, json: { error: 'Ссылка устарела. Запросите приглашение ещё раз.' },
+  }))
+  await page.goto(origin + '/invitation.html' + fixtureHash)
+  await expect(page.getByRole('alert')).toContainText('Ссылка устарела')
+  await expect(page.locator('#invitation-content')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Попробовать ещё раз', includeHidden: true })).toBeHidden()
+})
+
+for (const knownServer of [true, false]) {
+  const branch = knownServer ? 'проверка места отвечает 503' : 'настройки сервера недоступны'
+  test('Приглашение: сохранённая копия ожидает проверки, если ' + branch, async ({ page }) => {
+    const saved = knownServer ? { ...slowTicket, server: true } : slowTicket
+    await page.addInitScript(data => sessionStorage.setItem('kruzheva-opened-invitation-v1', JSON.stringify(data)), saved)
+    let unavailable = true
+    let seatChecks = 0
+    await page.route('**/server-mode.json', route => route.fulfill(unavailable
+      ? { status: 503, json: { error: 'Fixture offline' } } : { json: { server: true } }))
+    await page.route(url => url.pathname === '/api/public/seats', route => {
+      seatChecks++
+      return route.fulfill(unavailable ? {status:503, json:{error:'Fixture offline'}} : { json: {
+        reservations: [{ id: slowTicket.ticket.bookingId, places: slowTicket.ticket.places }],
+      } })
+    })
+    await page.goto(origin + '/invitation.html#local')
+    await expect(page.getByRole('alert')).toContainText('Не удалось открыть приглашение')
+    await expect(page.locator('#invitation-content')).toBeHidden()
+    expect(seatChecks).toBe(knownServer ? 1 : 0)
+    unavailable = false
+    await page.getByRole('button', { name: 'Попробовать ещё раз' }).click()
+    await expect(page.locator('#invitation-guest')).toHaveText('Проверочный зритель')
+    expect(seatChecks).toBe(knownServer ? 2 : 1)
+  })
+}
+
 const slowEventNow = new Date('2026-12-06T14:00:00Z')
 const slowEventDates = {
   open: { time: '19:00', endTime: '20:00' },
