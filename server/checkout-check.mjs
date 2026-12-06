@@ -19,7 +19,7 @@ const mail = globalThis.checkoutTestMail = { codes: [], tickets: [], cancellatio
 const stub = 'data:text/javascript,' + encodeURIComponent([
   'const mail = globalThis.checkoutTestMail',
   'export const mailEnabled = true',
-  'export async function sendEmailVerificationCode(email, code) { if (mail.failCode) throw Error("test"); mail.codes.push({email, code}) }',
+  'export async function sendEmailVerificationCode(email, code, options) { if (mail.failCode) throw Error("test"); mail.codes.push({email, code, options}) }',
   'export async function sendTicketMail(email, entries) { mail.tickets.push({email, entries}); if (mail.failTickets) throw Error("test") }',
   'export async function sendCancellationMail(email, event, link) { mail.cancellations.push({email, event, link}) }',
   'export async function sendSupportMail() {}',
@@ -102,15 +102,19 @@ if (winner !== first) {
   current = booking(places, first.ticket.email)
   assert.equal((await start(current)).result, 'pending')
 }
+assert.equal(mail.codes.at(-1).options?.purpose, 'checkout')
 const original = codeFor(current)
 const initialTime = (await action(current, 'status')).remainingMs
 const wrong = original === '000000' ? '000001' : '000000'
 assert.match((await action(current, 'confirm', { code: wrong })).error, /Код не подошёл/)
 assert.equal((await action(current, 'resend')).codeSent, true)
 assert.equal(codeFor(current), original)
-offset += 61000
+offset += initialTime - 30_000
 const resent = await action(current, 'resend')
-assert.ok(resent.remainingMs <= initialTime - 60500)
+assert.equal(resent.result, 'pending')
+assert.equal(resent.codeSent, true)
+assert.equal(mail.codes.at(-1).options?.purpose, 'checkout')
+assert.ok(resent.remainingMs > 0 && resent.remainingMs <= 30_000)
 assert.notEqual(codeFor(current), original)
 assert.match((await action(current, 'confirm', { code: original })).error, /Код не подошёл/)
 const confirmations = await Promise.all([

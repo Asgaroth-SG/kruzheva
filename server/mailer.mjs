@@ -361,13 +361,14 @@ export async function sendTicketMail(recipient, entries, recovery = false) {
   await transport.sendMail(message)
 }
 
-export async function sendEmailVerificationCode(recipient, code) {
-  if (!transport) throw new Error('SMTP не настроен')
+export function buildEmailVerificationMail(recipient, code, { purpose } = {}) {
   const heading = 'Подтверждение электронной почты'
   const instruction = 'Введите этот код в окне подтверждения на сайте «Кружева».'
-  const validity = 'Код действует 10 минут.'
+  const validity = purpose === 'checkout'
+    ? 'Код действует до окончания удержания мест. Оставшееся время видно на странице оформления. Повторная отправка кода не продлевает удержание.'
+    : 'Код действует 10 минут.'
   const footer = 'Если вы не запрашивали код, просто проигнорируйте это письмо.'
-  await transport.sendMail({
+  return {
     from: { name: fromName, address: fromEmail },
     to: recipient,
     subject: 'Код подтверждения почты — Кружева',
@@ -391,7 +392,12 @@ export async function sendEmailVerificationCode(recipient, code) {
         <!--[if mso]></td></tr></table><![endif]-->
       </td></tr>
     </table>`,
-  })
+  }
+}
+
+export async function sendEmailVerificationCode(recipient, code, options) {
+  if (!transport) throw new Error('SMTP не настроен')
+  await transport.sendMail(buildEmailVerificationMail(recipient, code, options))
 }
 
 export function buildCancellationMail(recipient, event, link) {

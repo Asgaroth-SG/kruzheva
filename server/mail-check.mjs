@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import nodemailer from 'nodemailer'
 import { simpleParser } from 'mailparser'
 import sharp from 'sharp'
-import { buildTicketMail } from './mailer.mjs'
+import { buildEmailVerificationMail, buildTicketMail } from './mailer.mjs'
 
 const bookingId = 'A1B2C3D4E5F60708'
 const records = [7, 8].map((number, index) => ({
@@ -65,4 +65,18 @@ const recovery = await buildTicketMail('anna@example.ru', [
 assert.match(recovery.text, /^Ваши приглашения/)
 assert.ok(recovery.html.includes(event.title))
 assert.ok(recovery.html.includes('Другой концерт'))
+for (const options of [{ purpose: 'checkout' }, undefined]) {
+  const codeMail = buildEmailVerificationMail('anna@example.test', '007042', options)
+  const { message } = await transport.sendMail({ ...codeMail, from: 'test@example.test' })
+  const parsedCode = await simpleParser(message)
+  const expected = options ? /до окончания удержания мест/ : /Код действует 10 минут/
+  for (const body of [parsedCode.text, parsedCode.html]) {
+    assert.match(body, /007042/)
+    assert.match(body, expected)
+    if (options) {
+      assert.match(body, /не продлевает удержание/)
+      assert.doesNotMatch(body, /Код действует 10 минут/)
+    }
+  }
+}
 console.log('Mail composition check passed')

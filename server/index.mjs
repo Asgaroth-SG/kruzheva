@@ -326,7 +326,7 @@ async function sendPendingCode(id, token, ip, requestId) {
   if (send?.error) return { ...pendingState(pendingById(id)), error: send.error }
   if (!send) return pendingState(pendingById(id))
   try {
-    await sendEmailVerificationCode(send.email, send.code)
+    await sendEmailVerificationCode(send.email, send.code, { purpose: 'checkout' })
     const now = Date.now()
     db.prepare('UPDATE pending_invitations SET code_hash=?,code_expires_at=MIN(expires_at,?),resend_after=?,send_lease=0 WHERE id=? AND send_lease=?')
       .run(send.digest, now + 600000, now + 60000, id, send.lease)
