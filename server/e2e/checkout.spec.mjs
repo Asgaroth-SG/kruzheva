@@ -215,3 +215,10 @@ for (const width of [320, 360, 390]) {
     }
   })
 }
+
+test('Приватные страницы не должны индексироваться', async ({ page }) => {
+  for (const path of ['/admin.html', '/invitation.html', '/manage-booking.html']) {
+    await page.goto(origin + path)
+    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /\bnoindex\b/)
+  }
+})

@@ -1,6 +1,11 @@
 # Add this site block to the Caddyfile of your existing Caddy container.
 # Replace the domain with your own and mount the built dist directory at /srv/kruzheva.
 test.asgaroth.ru {
+    # On a publicly reachable demo only, uncomment the following header.
+    # header X-Robots-Tag "noindex, nofollow"
+    @privateRoutes path /admin /admin/ /admin.html /invitation /invitation.html /manage-booking /manage-booking.html /api /api/*
+    header @privateRoutes X-Robots-Tag "noindex, nofollow"
+
     redir /admin/ /admin 308
 
     handle /api/* {
