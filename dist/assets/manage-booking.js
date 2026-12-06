@@ -20,7 +20,6 @@ const more = get('manage-more')
 const back = get('manage-back')
 const recovery = get('manage-recovery')
 const token = new URLSearchParams(location.hash.slice(1)).get('token')
-if (token) history.replaceState(history.state, '', location.pathname + location.search)
 const listFormat = new Intl.ListFormat('ru', { type: 'conjunction' })
 const pluralRules = new Intl.PluralRules('ru')
 let current
@@ -199,11 +198,15 @@ async function load() {
     status.hidden = true
     if (current.places.length) showCancellationStep()
     else showResult()
+    history.replaceState(history.state, '', location.pathname + location.search)
   } catch (failure) {
+    get('manage-retry').hidden = [400, 404, 410].includes(failure.status)
     systemMessageFromText(status, 'error', failure.status ? failure.message : 'Не удалось открыть приглашения. ' + systemCopy.retry)
     recovery.hidden = false
   }
 }
+
+get('manage-retry').addEventListener('click', () => location.reload())
 
 systemMessage(status, 'info', 'Загружаем приглашения', 'Подождите немного.')
 load()

@@ -129,16 +129,36 @@ test('Зритель оформляет и отменяет электронно
     const [ticket] = mail.tickets[0].entries
     expect(mail.tickets[0].entries).toHaveLength(1)
     expect(ticket.record.places.map(place => place.id)).toEqual([seatId])
+    let interrupted = false
+    const claimRoute = async route => {
+      if (!interrupted) { interrupted = true; return route.abort('failed') }
+      await route.continue()
+    }
+    await page.route('**/api/tickets/claim', claimRoute)
     await page.goto(ticket.link)
+    await expect(page.getByRole('button', { name: 'Попробовать ещё раз', exact: true })).toBeVisible()
+    await expect(page.locator('#invitation-content')).toBeHidden()
+    expect(await page.evaluate(() => location.hash.startsWith('#token='))).toBe(true)
+    await page.reload()
     await expect(page.getByText('Иванова Анна', { exact: true })).toBeVisible()
+    expect(await page.evaluate(() => location.hash)).toBe('')
+    await page.unroute('**/api/tickets/claim', claimRoute)
     await page.goto(hall)
     await expect(seat).toHaveClass(/\boccupied\b/)
     await expect(seat).toBeDisabled()
   })
 
   await test.step('Отменить приглашение по ссылке из письма', async () => {
+    let interrupted = false
+    await page.route('**/api/bookings/manage', async route => {
+      if (!interrupted) { interrupted = true; return route.abort('failed') }
+      await route.continue()
+    })
     await page.goto(mail.tickets[0].entries[0].manageLink)
+    expect(await page.evaluate(() => location.hash.startsWith('#token='))).toBe(true)
+    await page.getByRole('button', { name: 'Попробовать ещё раз', exact: true }).click()
     await page.getByRole('button', { name: 'Подтвердить отмену', exact: true }).click()
+    expect(await page.evaluate(() => location.hash)).toBe('')
     await expect(page.getByRole('heading', { name: 'Приглашение отменено', exact: true })).toBeVisible()
   })
 
@@ -175,3 +195,4 @@ test('Справка открывает контакты выбранного к
     await expect(page.locator('#contact-phone-link')).toHaveAttribute('href', 'tel:+79991234567')
   } finally { save.run(saved) }
 })
+

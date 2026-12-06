@@ -99,7 +99,6 @@ async function validateSavedInvitation(data) {
 
 async function openInvitation() {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
-  if (token) history.replaceState(history.state, "", location.pathname + location.search);
   try {
     if (location.hash === "#local") {
       const data = readLocalInvitation();
@@ -111,8 +110,9 @@ async function openInvitation() {
     if (token) {
       const data = await claimInvitation(token);
       data.server = true;
-      rememberInvitation(data);
       await showInvitation(data);
+      rememberInvitation(data);
+      history.replaceState(history.state, "", location.pathname + location.search);
       return;
     }
     const saved = JSON.parse(localStorage.getItem(lastTicketKey) || "null");
@@ -125,10 +125,13 @@ async function openInvitation() {
   } catch (error) {
     get("invitation-status").hidden = true;
     const notice = get("invitation-error");
+    get("invitation-retry").hidden = !token || [400, 404, 410].includes(error.status);
     if (error instanceof TypeError) systemMessage(notice, "error", "Не удалось открыть приглашение", systemCopy.retry);
     else systemMessageFromText(notice, "error", error.message || "Не удалось открыть приглашение", "Откройте ссылку из письма или найдите приглашение на странице выбора мест.");
   }
 }
+
+get("invitation-retry").addEventListener("click", () => location.reload());
 
 get("invitation-save").addEventListener("click", async event => {
   const button = event.currentTarget;
