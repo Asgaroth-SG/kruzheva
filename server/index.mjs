@@ -13,7 +13,9 @@ const port = Number(process.env.PORT || 3000)
 const databasePath = process.env.DB_PATH || './data/kruzheva.sqlite'
 const siteOrigin = process.env.SITE_ORIGIN
 const password = process.env.ADMIN_PASSWORD
-if (!siteOrigin || !password || password.length < 12) throw Object.assign(new Error('Set SITE_ORIGIN and an ADMIN_PASSWORD of at least 12 characters'), { code: 'APP_CONFIGURATION' })
+const maxPasswordBytes = 1024
+if (!siteOrigin || !password || password.length < 12 || Buffer.byteLength(password, 'utf8') > maxPasswordBytes)
+  throw Object.assign(new Error('Set SITE_ORIGIN and ADMIN_PASSWORD (at least 12 characters, at most 1024 UTF-8 bytes)'), { code: 'APP_CONFIGURATION' })
 const eventTimeZone = process.env.EVENT_TIME_ZONE || DEFAULT_EVENT_TIME_ZONE
 new Intl.DateTimeFormat('en', { timeZone: eventTimeZone })
 const passwordSalt = randomBytes(32)
@@ -224,15 +226,27 @@ class PublicHttpError extends Error {
   }
 }
 
-async function body(req, maxBytes = 25_000_000) {
+const workspaceBodyLimit = 25_000_000
+const bulkSeatBodyLimit = 1_000_000
+const smallBodyLimit = 4096
+const bodyTooLarge = () => new PublicHttpError(413, 'Слишком большой запрос.')
+
+async function body(req, maxBytes) {
+  if (Number(req.headers['content-length']) > maxBytes) throw bodyTooLarge()
   let size = 0
   const chunks = []
-  for await (const chunk of req) {
+  // Return a JSON error even for bodies sent without a Content-Length.
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length
-    if (size > maxBytes) throw new PublicHttpError(413, 'Слишком большой запрос.')
+    if (size > maxBytes) throw bodyTooLarge()
     chunks.push(chunk)
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { throw new PublicHttpError(400, 'Некорректный JSON.') }
+  let value
+  try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')) }
+  catch { throw new PublicHttpError(400, 'Некорректный JSON.') }
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new PublicHttpError(400, 'Ожидается JSON-объект.')
+  return value
 }
 function authenticated(req) {
   const token = sessionToken(req)
@@ -627,7 +641,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/support' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка сообщений временно недоступна. Попробуйте позже или откройте страницу «Контакты».')
       const ip = requestIp(req)
-      const { name, email, message, page, trap, consent } = (await body(req, 4096)) || {}
+      const { name, email, message, page, trap, consent } = (await body(req, smallBodyLimit)) || {}
       if (trap) return send(res, 200, { ok: true })
       const cleanName = typeof name === 'string' ? name.trim() : ''
       const cleanEmail = normalizeMailbox(email)
@@ -685,7 +699,9 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/login' && req.method === 'POST') {
       const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
       if (limited('login', ip, 8, 600000)) return fail(res, 429, 'Слишком много попыток входа. Подождите и попробуйте позже.')
-      const supplied = String((await body(req)).password || '')
+      const { password: supplied } = await body(req, smallBodyLimit)
+      if (typeof supplied !== 'string' || Buffer.byteLength(supplied, 'utf8') > maxPasswordBytes)
+        return fail(res, 400, 'Проверьте пароль и попробуйте ещё раз.')
       const digest = scryptSync(supplied, passwordSalt, 32)
       if (!timingSafeEqual(digest, passwordHash)) return fail(res, 401, 'Пароль не подошёл. Проверьте раскладку и попробуйте ещё раз.')
       clearLimit('login', ip)
@@ -770,7 +786,7 @@ export const server = createServer(async (req, res) => {
       return send(res, 200, { result, emailSent: false })
     }
     if (path === '/api/bookings/checkout' && req.method === 'POST') {
-      const { id, token, action, code } = (await body(req, 4096)) || {}
+      const { id, token, action, code } = (await body(req, smallBodyLimit)) || {}
       const row = typeof id === 'string' && validVerificationToken(token) && pendingById(id)
       if (!row || row.token_hash !== tokenHash(token)) return send(res, 200, expiredInvitation)
       if (action === 'status') return send(res, 200, pendingState(row))
@@ -787,7 +803,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/bookings/email-verification' && ['POST', 'PATCH'].includes(req.method)) {
       if (!mailEnabled) return fail(res, 503, 'Отправка писем временно недоступна.')
       const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      const { bookingId, token, email, code, intent } = (await body(req, 4096)) || {}
+      const { bookingId, token, email, code, intent } = (await body(req, smallBodyLimit)) || {}
       const check = typeof bookingId === 'string' && typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
         ? db.prepare('SELECT * FROM invitation_email_checks WHERE reservation_id=? AND token_hash=? AND expires_at>?').get(bookingId, tokenHash(token), Date.now())
         : null
@@ -887,7 +903,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/bookings/cancellation-email' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка писем недоступна. Для помощи свяжитесь с организатором.')
       const ip = requestIp(req)
-      const { eventId, bookingId, email, trap } = (await body(req, 4096)) || {}
+      const { eventId, bookingId, email, trap } = (await body(req, smallBodyLimit)) || {}
       if (trap) return send(res, 200, { ok: true })
       const address = normalizeMailbox(email)
       if (typeof eventId !== 'string' || !eventId || eventId.length > 200 ||
@@ -909,7 +925,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/tickets/recovery' && ['POST', 'PATCH'].includes(req.method)) {
       if (!mailEnabled) return fail(res, 503, 'Отправка кодов сейчас недоступна.')
       const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      const input = (await body(req, 4096)) || {}
+      const input = (await body(req, smallBodyLimit)) || {}
       const now = Date.now()
       if (req.method === 'POST') {
         const { eventId, requestId, trap } = input
@@ -1001,7 +1017,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/tickets/claim' && req.method === 'POST') {
       const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
       if (limited('claim', ip, 10, 600000)) return fail(res, 429, 'Слишком много попыток. Повторите позже.')
-      const { token } = await body(req)
+      const { token } = await body(req, smallBodyLimit)
       if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return fail(res, 400, 'Ссылка на приглашение недействительна. Откройте ссылку из письма или запросите новое письмо.')
       const access = db.prepare('SELECT event_id,reservation_id,expires_at,seat_id FROM ticket_links WHERE token_hash=?').get(tokenHash(token))
       if (!access || access.expires_at < Date.now()) return fail(res, 404, 'Ссылка на приглашение устарела. Запросите письмо ещё раз.')
@@ -1019,7 +1035,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/bookings/manage' && ['POST', 'DELETE'].includes(req.method)) {
       const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
       if (limited('manage-booking', ip, 24, 600000)) return fail(res, 429, 'Слишком много попыток. Повторите позже.')
-      const { token, seats } = (await body(req, 4096)) || {}
+      const { token, seats } = (await body(req, smallBodyLimit)) || {}
       if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return fail(res, 400, 'Ссылка для управления приглашениями недействительна. Запросите письмо ещё раз.')
       const cancelling = req.method === 'DELETE'
       if (cancelling && (!Array.isArray(seats) || seats.length < 1 || seats.length > 4 || seats.some(id => typeof id !== 'string'))) return fail(res, 400, 'Выберите места для отмены.')
@@ -1038,7 +1054,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/admin/state' && req.method === 'GET') return send(res, 200, adminState())
     if (path === '/api/admin/occupancy' && req.method === 'GET') return send(res, 200, { reservations: allByEvent('reservations'), blocks: allByEvent('blocks') })
     if (path === '/api/admin/workspace' && req.method === 'PUT') {
-      const data = await body(req)
+      const data = await body(req, workspaceBodyLimit)
       validateWorkspace(data.workspace)
       const result = transaction(() => {
         const current = readWorkspace()
@@ -1067,7 +1083,7 @@ export const server = createServer(async (req, res) => {
       return send(res, result.code ? 409 : 200, result)
     }
     if (path === '/api/admin/blocks' && req.method === 'POST') {
-      const { eventId, layout, places, reason } = await body(req)
+      const { eventId, layout, places, reason } = await body(req, bulkSeatBodyLimit)
       if (!Array.isArray(places) || !places.length || places.length > 1500) return fail(res, 400, 'Выберите места.')
       const result = transaction(() => {
         const published = publishedEvent(eventId)
@@ -1086,7 +1102,7 @@ export const server = createServer(async (req, res) => {
       return send(res, 200, { result })
     }
     if (path === '/api/admin/blocks' && req.method === 'DELETE') {
-      const { eventId, ids } = await body(req)
+      const { eventId, ids } = await body(req, bulkSeatBodyLimit)
       if (!Array.isArray(ids)) return fail(res, 400, 'Некорректные места.')
       const remove = db.prepare('DELETE FROM blocks WHERE event_id=? AND seat_id=?')
       transaction(() => { for (const id of ids) remove.run(eventId, id) })
@@ -1094,7 +1110,7 @@ export const server = createServer(async (req, res) => {
     }
     if (path === '/api/admin/bookings/email' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка писем недоступна. Для помощи свяжитесь с организатором.')
-      const { eventId, reservationId } = await body(req)
+      const { eventId, reservationId } = await body(req, smallBodyLimit)
       const row = db.prepare('SELECT value FROM reservations WHERE event_id=? AND id=?').get(eventId, reservationId)
       const record = row && JSON.parse(row.value)
       const event = ticketEvent(eventId)
@@ -1117,13 +1133,13 @@ export const server = createServer(async (req, res) => {
       }
     }
     if (path === '/api/admin/bookings' && req.method === 'DELETE') {
-      const { eventId, reservationId } = await body(req)
+      const { eventId, reservationId } = await body(req, smallBodyLimit)
       db.prepare('DELETE FROM reservations WHERE event_id=? AND id=?').run(eventId, reservationId)
       db.prepare('DELETE FROM ticket_links WHERE event_id=? AND reservation_id=?').run(eventId, reservationId)
       return send(res, 200, { ok: true })
     }
     if (path === '/api/admin/import' && req.method === 'POST') {
-      const data = await body(req)
+      const data = await body(req, workspaceBodyLimit)
       validateWorkspace(data.workspace)
       if (!data.bookings || !data.blocks || typeof data.bookings !== 'object' || typeof data.blocks !== 'object') return fail(res, 400, 'Некорректная резервная копия.')
       const imported = transaction(() => {
@@ -1153,7 +1169,10 @@ export const server = createServer(async (req, res) => {
     }
     return fail(res, 404, 'Не найдено.')
   } catch (error) {
-    if (error instanceof PublicHttpError && !res.headersSent && !res.destroyed) return fail(res, error.status, error.message)
+    if (error instanceof PublicHttpError && !res.headersSent && !res.destroyed) {
+      if (error.status === 413) res.setHeader('Connection', 'close')
+      return fail(res, error.status, error.message)
+    }
     if (((path === '/api/admin/workspace' && req.method === 'PUT') || path === '/api/admin/import') &&
         error?.code === 'ERR_SQLITE_ERROR' && [5, 6].includes(error.errcode & 255) && !res.headersSent && !res.destroyed) {
       return fail(res, 503, 'База данных занята. Попробуйте ещё раз.')

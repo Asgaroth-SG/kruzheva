@@ -11,6 +11,34 @@ assert.equal(publicBefore.status, 200)
 assert.equal(publicBefore.value.workspace.events.length, 0)
 assert.equal(publicBefore.value.workspace.venues.length, 0)
 assert.equal((await request('/api/admin/state')).status, 401)
+for (const shape of [null, [], 'reference']) {
+  const response = await fetch(base + '/api/tickets/claim', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify(shape),
+  })
+  assert.equal(response.status, 400)
+}
+const tooLarge = { note: 'x'.repeat(4100) }
+const loginLimit = await request('/api/login', 'POST', tooLarge)
+assert.equal(loginLimit.status, 413)
+assert.deepEqual(loginLimit.value, { error: 'Слишком большой запрос.' })
+assert.equal((await request('/api/tickets/claim', 'POST', tooLarge)).status, 413)
+const encoder = new TextEncoder()
+const streamed = new ReadableStream({
+  start(controller) {
+    controller.enqueue(encoder.encode('{"note":"'))
+    controller.enqueue(encoder.encode('x'.repeat(2200)))
+    controller.enqueue(encoder.encode('y'.repeat(2200)))
+    controller.enqueue(encoder.encode('"}'))
+    controller.close()
+  },
+})
+const streamedResponse = await fetch(base + '/api/tickets/claim', {
+  method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: streamed, duplex: 'half',
+})
+assert.equal(streamedResponse.status, 413)
+assert.deepEqual(await streamedResponse.json(), { error: 'Слишком большой запрос.' })
+
 const login = await request('/api/login', 'POST', { password: 'test-password-12345' })
 assert.equal(login.status, 200)
 const cookie = login.cookie.split(';')[0]
@@ -22,7 +50,8 @@ const workspace = admin.value.workspace
 const event = workspace.events[0]
 event.title = 'Проверочный концерт'
 event.date = '2027-05-17'
-event.published = { id: event.id, title: event.title, date: event.date, time: event.time, description: '', venue: workspace.venues[0], theme: {}, contacts: {} }
+event.description = 'Тест описания '.repeat(400)
+event.published = { id: event.id, title: event.title, date: event.date, time: event.time, description: event.description, venue: workspace.venues[0], theme: {}, contacts: {} }
 workspace.activeEventId = event.id
 workspace.venues.push({ id: 'draft-hall', name: 'Черновик площадки', sections: [] })
 workspace.events.push({ id: 'draft-event', title: 'Черновик события', venueId: 'draft-hall', published: null })
