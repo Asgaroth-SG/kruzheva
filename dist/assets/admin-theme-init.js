@@ -1,0 +1,1 @@
+try{const choice=localStorage.getItem('kruzheva-admin-theme');document.documentElement.dataset.adminTheme=choice|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.adminTheme='light'}

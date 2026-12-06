@@ -349,6 +349,31 @@ for (const width of [320, 360, 390]) {
   })
 }
 
+test('Политика ресурсов разрешает штатные страницы и предпросмотры', async ({ page }) => {
+  const violations = []
+  await page.exposeFunction('recordPolicyViolation', violation => { violations.push(violation) })
+  await page.addInitScript(() => document.addEventListener('securitypolicyviolation', event => {
+    void window.recordPolicyViolation(event.effectiveDirective)
+  }))
+  for (const route of ['/index.html', '/hall.html', '/contacts.html', '/event.html',
+    '/privacy.html', '/invitation.html', '/manage-booking.html']) {
+    const response = await page.goto(origin + route)
+    expect(response.status()).toBe(200)
+    expect(response.headers()['content-security-policy']).toContain("script-src 'self';")
+    await page.waitForLoadState('load')
+  }
+  await page.goto(origin + '/admin.html')
+  await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
+  await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+  await expect(page.locator('#admin-logout')).toBeVisible()
+  await page.locator('button[data-panel="events"]').click()
+  await expect(page.locator('#site-preview-frame')).toBeAttached()
+  await expect(page.locator('#ticket-preview-frame')).toBeAttached()
+  for (const frame of page.frames()) await frame.waitForLoadState('load')
+  expect(page.frames().filter(frame => frame.parentFrame() && frame.url().startsWith(origin))).toHaveLength(2)
+  expect(violations).toEqual([])
+})
+
 test('Приватные страницы не должны индексироваться', async ({ page }) => {
   for (const path of ['/admin.html', '/invitation.html', '/manage-booking.html']) {
     await page.goto(origin + path)

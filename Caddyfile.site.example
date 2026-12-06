@@ -6,7 +6,7 @@ test.asgaroth.ru {
     @privateRoutes path /admin /admin/ /admin.html /invitation /invitation.html /manage-booking /manage-booking.html /api /api/*
     header @privateRoutes X-Robots-Tag "noindex, nofollow"
     # The organizer embeds two previews from this same site.
-    header Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+    header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
 
     redir /admin/ /admin 308
 

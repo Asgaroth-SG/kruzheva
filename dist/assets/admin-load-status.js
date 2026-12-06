@@ -1,0 +1,1 @@
+setTimeout(() => { if (!window.kruzhevaAdminReady) { const status = document.querySelector('#admin-status'); if (status.dataset.systemKind !== 'info') return; status.replaceChildren(document.querySelector('#admin-load-error-message').content.cloneNode(true)); status.dataset.systemKind = 'error'; } }, 6000)

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#171b35">
-  <script>try{const choice=localStorage.getItem('kruzheva-admin-theme');document.documentElement.dataset.adminTheme=choice|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.adminTheme='light'}</script>
+  <script src="./assets/admin-theme-init.js"></script>
   <title>Организатор — Кружева</title>
   <link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
   <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=book-02"></script>
@@ -300,6 +300,6 @@
     <form method="dialog"><button class="button button-quiet" value="back" autofocus>Назад</button><button class="button button-primary" value="import">Импортировать JSON</button></form>
   </dialog>
   <template id="admin-load-error-message"><span class="system-message-icon" aria-hidden="true">×</span><span class="system-message-content"><strong class="system-message-title">Не удалось загрузить кабинет</strong><span class="system-message-description">Обновите страницу или войдите в кабинет снова.</span></span></template>
-  <script>setTimeout(() => { if (!window.kruzhevaAdminReady) { const status = document.querySelector('#admin-status'); if (status.dataset.systemKind !== 'info') return; status.replaceChildren(document.querySelector('#admin-load-error-message').content.cloneNode(true)); status.dataset.systemKind = 'error'; } }, 6000)</script>
+  <script src="./assets/admin-load-status.js"></script>
 </body>
 </html>
