@@ -6,6 +6,12 @@ services:
     image: kruzheva-api:local
     restart: unless-stopped
     working_dir: /app
+    # Keep one service's diagnostic output from consuming the host disk.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       PORT: "3000"
       DB_PATH: /data/kruzheva.sqlite
