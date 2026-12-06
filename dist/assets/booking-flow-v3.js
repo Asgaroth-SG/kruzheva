@@ -360,7 +360,7 @@ R.addEventListener("click", event => {
     window.scrollBy({top:rect.top + rect.height/2 - Math.max(50,(visible-cart)/2), behavior});
   });
 }, true);
-R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.disabled)return;if($||bookingClosed){Lt(e);return}const n=L.get(e.dataset.seat);l.has(n.id)?Q(n):l.size===4?Ht("Достигнут предел выбора. На одного зрителя можно оформить до четырёх мест."):Ut(n)});for(const t of["pointerover","focusin"])R.addEventListener(t,e=>{if(e.pointerType==="touch")return;const n=e.target.closest("button.seat");n&&Lt(n)});for(const t of["pointerout","focusout"])R.addEventListener(t,()=>{w.hidden=!0});window.addEventListener("scroll",()=>{w.hidden=!0},{passive:!0,capture:!0});function q() {
+R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.disabled)return;if($||bookingClosed){Lt(e);return}const n=L.get(e.dataset.seat);l.has(n.id)?Q(n):l.size===4?Ht("За одно оформление можно выбрать не больше четырёх мест."):Ut(n)});for(const t of["pointerover","focusin"])R.addEventListener(t,e=>{if(e.pointerType==="touch")return;const n=e.target.closest("button.seat");n&&Lt(n)});for(const t of["pointerout","focusout"])R.addEventListener(t,()=>{w.hidden=!0});window.addEventListener("scroll",()=>{w.hidden=!0},{passive:!0,capture:!0});function q() {
   const columns = z ? ut(z) : Math.max(...T.map(ut));
   const overhead = at ? 94 + columns * 4 : 137;
   const fittedSeat = Math.max(bt, Math.min(25, Math.floor((nt.clientWidth - overhead) / columns)));

@@ -957,3 +957,16 @@ test('Зритель оформляет и открывает приглашен
   await expect(page.locator('#invitation-qr')).toBeVisible()
   await expect(page.locator('#invitation-guest')).toHaveText('Тестова Анна')
 })
+
+test('Схема объясняет лимит четырёх мест за одно оформление', async ({ page }) => {
+  await page.goto(origin + '/hall.html?event=' + eventId)
+  await expect(page.getByText('До четырёх мест за одно оформление.', { exact: true })).toBeVisible()
+  const available = page.locator('#seat-plan button.seat:not([disabled])')
+  await expect(available.nth(4)).toBeEnabled()
+  for (let index = 0; index < 5; index++) await available.nth(index).click()
+  await expect(page.locator('#seat-plan button.chosen')).toHaveCount(4)
+  await expect(page.locator('#cart-count')).toHaveText('Выбрано 4 из 4 мест')
+  const warning = page.locator('#toast')
+  await expect(warning).toHaveClass(/\bvisible\b/)
+  await expect(warning.locator('.system-message-title')).toHaveText('За одно оформление можно выбрать не больше четырёх мест')
+})

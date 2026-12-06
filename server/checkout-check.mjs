@@ -91,6 +91,9 @@ async function recoverBookings(email) {
   return confirmed.body.bookings
 }
 const places = ['P-1-1', 'P-2-2', 'P-3-3', 'P-4-4']
+const overLimit = booking([...places, 'P-1-2'], 'too-many@example.test')
+assert.equal((await request('/api/bookings', 'POST', overLimit)).status, 400)
+assert.equal(mail.codes.length, 0)
 const first = booking(places, 'first@example.test')
 const second = booking([places[0], 'P-1-2'], 'second@example.test')
 

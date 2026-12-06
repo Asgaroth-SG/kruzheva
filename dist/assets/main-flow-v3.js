@@ -28,7 +28,7 @@ async function initializePublicPage() {
         finishPageLoading();
       }
     }
-    await import("./booking-flow-v3.js?v=a11y-status");
+    await import("./booking-flow-v3.js?v=order-cap");
     hall.hidden = false;
   }
 }
