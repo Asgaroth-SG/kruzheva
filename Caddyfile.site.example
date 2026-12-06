@@ -5,6 +5,8 @@ test.asgaroth.ru {
     # header X-Robots-Tag "noindex, nofollow"
     @privateRoutes path /admin /admin/ /admin.html /invitation /invitation.html /manage-booking /manage-booking.html /api /api/*
     header @privateRoutes X-Robots-Tag "noindex, nofollow"
+    # The organizer embeds two previews from this same site.
+    header Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
 
     redir /admin/ /admin 308
 

@@ -21,6 +21,9 @@ const mail = globalThis.test01Mail = { codes: [], tickets: [], cancellations: []
 let front, api, database, origin
 
 test.beforeAll(async () => {
+  const caddy = await readFile(new URL('../../Caddyfile.site.example', import.meta.url), 'utf8')
+  const browserPolicy = caddy.match(/^\s*header Content-Security-Policy "([^"]+)"$/m)?.[1]
+  if (!browserPolicy) throw Error('Caddy Content-Security-Policy fixture missing')
   // Serve the committed static build and forward API traffic, as on the deployed site.
   front = createServer(async (req, res) => {
     try {
@@ -40,7 +43,7 @@ test.beforeAll(async () => {
       const file = resolve(staticRoot, '.' + decodeURIComponent(path))
       if (!file.startsWith(staticRoot + sep)) return res.writeHead(404).end()
       const body = await readFile(file)
-      res.writeHead(200, { 'Content-Type': contentTypes[extname(file)] || 'application/octet-stream' }).end(body)
+      res.writeHead(200, { 'Content-Type': contentTypes[extname(file)] || 'application/octet-stream', 'Content-Security-Policy': browserPolicy }).end(body)
     } catch (error) {
       res.writeHead(error.code === 'ENOENT' ? 404 : 500).end()
     }
@@ -308,4 +311,47 @@ test('Приватные страницы не должны индексиров
     await page.goto(origin + path)
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /\bnoindex\b/)
   }
+})
+
+test('Кабинет сохраняет контакты ВКонтакте и афишу, а сайт скрывает посторонний адрес из старых данных', async ({ context, page }) => {
+  await context.route('**/*', route =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  const { value, revision } = database.prepare('SELECT value,revision FROM workspace WHERE id=1').get()
+  const reset = database.prepare('UPDATE workspace SET value=?, revision=? WHERE id=1')
+  const workspace = JSON.parse(value)
+  const event = workspace.events[0]
+  const poster = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRhcAAAAASUVORK5CYII='
+  try {
+    await page.goto(origin + '/admin.html')
+    await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
+    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await expect(page.locator('#admin-logout')).toBeVisible()
+    await page.locator('button[data-panel="events"]').click()
+    await expect(page.frameLocator('#site-preview-frame').locator('body')).toHaveClass(/design-preview/)
+    await page.locator('button[data-preview="ticket"]').click()
+    await expect(page.frameLocator('#ticket-preview-frame').locator('#invitation-content')).toBeVisible()
+    const save = () => context.request.put(origin + '/api/admin/workspace', { headers: { Origin: origin }, data: { workspace, revision } })
+    event.published.contacts = { venueVk: 'https://example.test/venue' }
+    expect((await save()).status()).toBe(400)
+
+    event.published.contacts = { venueVk: 'https://vk.com/club1', ensembleVk: 'https://vk.ru/club2', phone: '+79991234567' }
+    event.published.theme = { ...event.published.theme, poster }
+    const result = await save()
+    expect(result.status()).toBe(200)
+    expect((await result.json()).revision).toBe(revision + 1)
+
+    const contacts = origin + '/contacts.html?event=' + event.id
+    await page.goto(contacts)
+    await expect(page.locator('#contact-venue-vk-link')).toHaveAttribute('href', 'https://vk.com/club1')
+    await expect(page.locator('#contact-ensemble-vk-link')).toHaveAttribute('href', 'https://vk.ru/club2')
+    await expect(page.locator('#contact-phone-link')).toHaveAttribute('href', 'tel:+79991234567')
+    await page.goto(origin + '/index.html?event=' + event.id)
+    await expect(page.locator('.hero-photo')).toHaveCSS('background-image', /data:image\/png/)
+
+    event.published.contacts.venueVk = 'https://example.test/legacy'
+    reset.run(JSON.stringify(workspace), revision + 1)
+    await page.goto(contacts)
+    await expect(page.locator('#contact-venue-vk-link').locator('..')).not.toBeVisible()
+    await expect(page.locator('#contact-venue-vk-link')).toHaveAttribute('href', '#')
+  } finally { reset.run(value, revision) }
 })

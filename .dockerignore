@@ -16,5 +16,6 @@ server/**
 dist/**
 !dist/assets/
 dist/assets/**
+!dist/assets/event-content-policy.js
 !dist/assets/event-status.js
 !dist/assets/*.woff2

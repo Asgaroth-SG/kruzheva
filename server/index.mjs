@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { eventFontData, eventPosterData, vkContactUrl } from '../dist/assets/event-content-policy.js'
 import { createHash, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -528,14 +529,27 @@ function renewHold(token) {
     return { result: 'held', remainingMs: expires - now, canExtend: expires < deadline }
   })
 }
-function validateWorkspace(workspace) {
+function validateWorkspace(workspace, previous) {
   if (!workspace || !Array.isArray(workspace.events) || !Array.isArray(workspace.venues) || !workspace.venues.length || !workspace.events.length) throw new PublicHttpError(400, 'Некорректные данные событий или площадок.')
   if (workspace.events.length > 100 || workspace.venues.length > 100) throw new PublicHttpError(400, 'Слишком много событий или площадок.')
   if (workspace.events.some((event) => !event || typeof event.id !== 'string' || !event.id || typeof event.title !== 'string') || workspace.venues.some((venue) => !venue || typeof venue.id !== 'string' || !venue.id || !Array.isArray(venue.sections))) throw new PublicHttpError(400, 'Некорректная структура данных.')
   if (new Set(workspace.events.map(event => event.id)).size !== workspace.events.length)
     throw new PublicHttpError(400, 'Идентификаторы событий должны быть уникальными.')
+  const previousEvents = new Map(previous?.events.map(event => [event.id, event]))
   for (const event of workspace.events) {
-    for (const version of [event, event.published].filter(Boolean)) {
+    const old = previousEvents.get(event.id)
+    for (const [version, before] of [[event, old], [event.published, old?.published]]) {
+      if (!version) continue
+      // An existing unsupported value is hidden by the renderer. Permit unrelated
+      // edits until the organizer replaces it, without allowing it on new versions.
+      for (const [value, oldValue, validate, message] of [
+        [version.contacts?.venueVk, before?.contacts?.venueVk, vkContactUrl, 'Укажите ссылку ВКонтакте на vk.com или vk.ru.'],
+        [version.contacts?.ensembleVk, before?.contacts?.ensembleVk, vkContactUrl, 'Укажите ссылку ВКонтакте на vk.com или vk.ru.'],
+        [version.theme?.poster, before?.theme?.poster, eventPosterData, 'Загрузите афишу в формате JPG, PNG или WebP.'],
+        [version.theme?.fontData, before?.theme?.fontData, eventFontData, 'Загрузите шрифт WOFF2, WOFF, TTF или OTF размером до 1,5 МБ.'],
+      ]) {
+        if (value != null && value !== '' && value !== oldValue && !validate(value)) throw new PublicHttpError(400, message)
+      }
       const error = eventEndError(version, eventTimeZone)
       if (error) throw new PublicHttpError(400, error[1])
     }
@@ -1055,10 +1069,10 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/admin/occupancy' && req.method === 'GET') return send(res, 200, { reservations: allByEvent('reservations'), blocks: allByEvent('blocks') })
     if (path === '/api/admin/workspace' && req.method === 'PUT') {
       const data = await body(req, workspaceBodyLimit)
-      validateWorkspace(data.workspace)
       const result = transaction(() => {
         const current = readWorkspace()
         if (current.revision !== data.revision) return null
+        validateWorkspace(data.workspace, current.workspace)
         validatePublishedLayouts(data.workspace, current.workspace)
         const now = Date.now()
         const { changes, conflicts } = checkPublication(current.workspace, data.workspace, now)
