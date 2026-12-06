@@ -305,6 +305,127 @@ test('После подтверждения почты виден весь сп�
   }
 })
 
+const slowEventNow = new Date('2026-12-06T14:00:00Z')
+const slowEventDates = {
+  open: { time: '19:00', endTime: '20:00' },
+  closed: { time: '19:00', endTime: '20:00', bookingClosed: true },
+  underway: { time: '17:00', endTime: '19:00' },
+  finished: { time: '17:00', endTime: '17:30' },
+}
+const slowVenue = { id: 'slow-venue', name: 'Зал медленной проверки', address: 'Тестовый адрес', sections: [
+  { key: 'P', name: 'Партер', rows: 1, width: 3 },
+] }
+
+for (const state of ['open', 'closed', 'underway', 'finished', 'unavailable']) {
+  for (const route of ['hall', 'contacts']) {
+    test('Медленная загрузка: ' + route + ' / ' + state, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.clock.setFixedTime(slowEventNow)
+      const fixtureId = 'slow-event'
+      const event = {
+        id: fixtureId, title: 'Проверочный концерт', date: '2026-12-06', endDate: '2026-12-06',
+        venue: slowVenue, theme: {}, contacts: {}, ...slowEventDates[state],
+      }
+      const payload = {
+        workspace: { activeEventId: fixtureId, events: [{...event, venueId: slowVenue.id, published: event}], venues: [slowVenue] },
+        reservations: {}, blocks: {}, revision: 1, mailEnabled: true, eventTimeZone: 'Europe/Ulyanovsk',
+      }
+      const stored = route === 'hall' && state === 'finished'
+        ? [{ id: 'existing-fixture-booking', guest: 'Тестовый зритель', places: [
+          { id: 'P-1-1', section: 'Партер', row: '1', number: 1 },
+        ] }]
+        : []
+      if (stored.length) await page.addInitScript(({fixtureId, stored}) => {
+        localStorage.setItem('kruzheva-my-tickets-v1-' + fixtureId, JSON.stringify(stored))
+      }, {fixtureId, stored})
+      let release
+      const gate = new Promise(resolve => { release = resolve })
+      const marker = page.waitForRequest(request => new URL(request.url()).pathname === '/api/public')
+      await page.route(url => url.pathname === '/api/public', async interception => {
+        await gate
+        await interception.fulfill(state === 'unavailable' ? { status: 503, json: { error: 'Fixture unavailable' } } : { json: payload })
+      })
+      await page.route(url => url.pathname === '/api/public/seats', interception =>
+        interception.fulfill({ json: { eventId: fixtureId, reservations: stored, blocks: [] } }))
+      try {
+        await page.goto(origin + '/' + route + '.html?event=' + fixtureId, { waitUntil: 'commit' })
+        await marker
+        const loading = page.locator('#event-page-loading')
+        await expect(loading).toBeVisible()
+        await expect(loading).toHaveRole('status')
+        const forbidden = route === 'hall' ? '#checkout' : '#contact-seat-link'
+        await expect(page.locator(forbidden)).toBeHidden()
+        if (route === 'hall') {
+          await expect(page.locator('#hall')).toBeHidden()
+          await expect(page.locator('#seat-plan button.seat')).toHaveCount(0)
+        } else {
+          await expect(page.locator('#contact-date')).toBeHidden()
+          await expect(page.locator('#contact-address')).toBeHidden()
+        }
+        await page.evaluate(({route, state}) => {
+          window.loadFlashes = []
+          const visible = node => node && node.getClientRects().length && getComputedStyle(node).visibility === 'visible'
+          const inspect = () => {
+            if (route === 'contacts') {
+              const date = document.querySelector('#contact-date')
+              if (visible(date) && date.textContent.includes('17 мая')) window.loadFlashes.push('placeholder date')
+            }
+            if (route === 'hall' && state === 'finished' && visible(document.querySelector('.booking-grid')))
+              window.loadFlashes.push('map after event')
+            window.loadFlashFrame = requestAnimationFrame(inspect)
+          }
+          window.loadFlashFrame = requestAnimationFrame(inspect)
+        }, {route, state})
+        release()
+        if (state === 'unavailable') {
+          await expect(loading).toHaveRole('alert')
+          await expect(loading).toContainText(route === 'hall' ? 'Не удалось загрузить схему зала' : 'Не удалось загрузить сведения о концерте')
+          await expect(page.locator(forbidden)).toBeHidden()
+        } else {
+          await expect(loading).toBeHidden()
+          if (route === 'contacts') {
+            await expect(page.locator('#contact-title')).toHaveText(slowVenue.name)
+            await expect(page.locator('#contact-address')).toHaveText(slowVenue.address)
+            await expect(page.locator('#contact-date')).not.toContainText('17 мая')
+            await expect(page.locator('#contact-seat-link')).toHaveText(state === 'open' ? 'Выбрать места' :
+              state === 'finished' ? 'Мои приглашения' : 'Посмотреть схему зала')
+            if (state !== 'open') await expect(page.locator('#contact-event-status-title')).toHaveText(
+              state === 'finished' ? 'Концерт состоялся' : 'Оформление приглашений завершено')
+          } else if (state === 'open') {
+            await expect(page.locator('#seat-plan button.seat')).toHaveCount(3)
+            await page.locator('#seat-plan button.seat').first().press('Enter')
+            await expect(page.locator('#checkout')).toBeEnabled()
+          } else {
+            await expect(page.locator('#checkout')).toBeHidden()
+            await expect(page.locator('#booking-closed-title')).toHaveText(
+              state === 'finished' ? 'Концерт состоялся' : 'Оформление приглашений завершено')
+            if (state === 'finished') {
+              await expect(page.locator('.booking-grid')).toBeHidden()
+              await expect(page.locator('#seat-plan button.seat')).toHaveCount(0)
+            } else {
+              await expect(page.locator('.booking-grid')).toBeVisible()
+            }
+            await page.locator('#booking-closed-tickets').click()
+            await expect(page.locator('#saved-tickets-dialog')).toBeVisible()
+          }
+        }
+        const flashed = await page.evaluate(async () => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+          cancelAnimationFrame(window.loadFlashFrame)
+          return window.loadFlashes
+        })
+        expect(flashed).toEqual([])
+        if (stored.length) {
+          await expect(page.getByText('Тестовый зритель', {exact:true})).toBeVisible()
+          await page.getByRole('button', {name:'Открыть приглашение', exact:true}).click()
+          await expect(page).toHaveURL(/invitation\.html#local$/)
+        }
+      } finally { release() }
+    })
+  }
+}
+
 test('Справка открывает контакты выбранного концерта', async ({ page }) => {
   const saved = database.prepare('SELECT value FROM workspace WHERE id=1').get().value
   const workspace = JSON.parse(saved)
