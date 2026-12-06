@@ -55,6 +55,16 @@ jobs:
             node "$CHECK-check.mjs"
           fi
 
+  backup:
+    name: SQLite · проверка снимка
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: python3 scripts/backup-kruzheva-db-check.py
+
   browser:
     name: Chromium · оформление и отмена
     runs-on: ubuntu-24.04
