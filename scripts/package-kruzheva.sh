@@ -10,8 +10,19 @@ root=$(git -C "$(dirname -- "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 commit=$(git -C "$root" rev-parse --verify --end-of-options "${1:-HEAD}^{commit}")
 paths=(.dockerignore Caddyfile.site.example compose.server.yaml server.env.example
        README-ARMBIAN.md README-MAIL-ARMBIAN.md README-TESTS.md
-       dist server scripts/backup-kruzheva-db.py scripts/backup-kruzheva-db-check.py
-       scripts/backup-kruzheva-encrypted.sh scripts/backup-kruzheva-encrypted-check.py)
+       dist server scripts/backup-kruzheva-db.py scripts/backup-kruzheva-db-check.py)
+# Historical rollback commits predate encryption support. Keep them packable,
+# but do not ship a partially checked-in encrypted backup feature.
+encrypted_paths=(scripts/backup-kruzheva-encrypted.sh scripts/backup-kruzheva-encrypted-check.py)
+present=()
+for path in "${encrypted_paths[@]}"; do
+  if git -C "$root" cat-file -e "$commit:$path" 2>/dev/null; then present+=("$path"); fi
+done
+case "${#present[@]}" in
+  0) ;;
+  2) paths+=("${present[@]}");;
+  *) printf '%s\n' 'Пакет шифрования неполный: нужны утилита и её проверка.' >&2; exit 1;;
+esac
 if ! git -C "$root" ls-tree -r -z "$commit" -- "${paths[@]}" | python3 -c '
 import re, sys
 required = {"dist/index.html", "dist/admin.html", "dist/hall.html", "server/Dockerfile",
