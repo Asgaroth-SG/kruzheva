@@ -57,6 +57,34 @@ for (const [label, marker, api, expected] of [
   })
 }
 
+for (const [description, marker, apiResponse, demo] of [
+  ['Рабочий сайт', json({ server: true }), healthy, false],
+  ['Серверное демо', json({ server: true, demo: true }), healthy, true],
+  ['Локальное демо', json({ server: false }), html(404), true],
+  ['Сбой сервера', json({ server: true, demo: true }), html(503), false],
+  ['Локальный маркер при активном API', json({ server: false }), healthy, false],
+]) {
+  test(description + ': явная маркировка в подвале', async ({ page }) => {
+    await page.route('**/server-mode.json', route => route.fulfill(marker))
+    await page.route(url => url.pathname === '/api/public', route => route.fulfill(apiResponse))
+    for (const route of ['/index.html', '/hall.html', '/contacts.html']) {
+      const markerResponse = page.waitForResponse('**/server-mode.json')
+      const dataResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/public')
+      await page.goto(origin + route)
+      await Promise.all([markerResponse, dataResponse])
+      await page.waitForLoadState('load')
+      const label = page.locator('[data-public-site-label]')
+      await expect(label).toHaveText(demo ? 'Демо-сайт оформления приглашений' : 'Сайт оформления приглашений')
+      if (route === '/hall.html') {
+        const note = page.locator('#guest-form .form-note')
+        const local = description === 'Локальное демо'
+        await expect(note).toHaveText(local ? 'Демо-приглашение сформируется в вашем браузере.'
+          : 'После оформления здесь можно будет открыть и скачать приглашения.')
+      }
+    }
+  })
+}
+
 test('hall shows load error and does not offer seats when data is unavailable', async ({ page }) => {
   await page.route('**/server-mode.json', route => route.fulfill(html(404)))
   await page.route(url => url.pathname === '/api/public', route => route.fulfill(html(404)))

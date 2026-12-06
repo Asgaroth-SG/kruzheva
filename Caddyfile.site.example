@@ -3,6 +3,11 @@
 test.asgaroth.ru {
     # On a publicly reachable demo only, uncomment the following header.
     # header X-Robots-Tag "noindex, nofollow"
+    # To label a server-backed demo, uncomment this block on the demo domain only.
+    # handle /server-mode.json {
+    #     header Content-Type application/json
+    #     respond `{"server":true,"demo":true}` 200
+    # }
     @privateRoutes path /admin /admin/ /admin.html /invitation /invitation.html /manage-booking /manage-booking.html /api /api/*
     header @privateRoutes X-Robots-Tag "noindex, nofollow"
     # The organizer embeds two previews from this same site.

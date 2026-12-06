@@ -15,22 +15,31 @@ const I={id:"gubernatorsky",name:"Дворец «Губернаторский»"
   const request = (path) => fetch(path, { cache: "no-store", signal: AbortSignal.timeout(12000) });
   const isJson = (response) => response.headers.get("content-type")?.toLowerCase().includes("application/json");
   const unavailable = () => new Error("Сервер данных недоступен. Попробуйте обновить страницу позже.");
-  // A missing file, a proxy's HTML page or an unreadable marker never opts into demo mode.
-  const demo = request("/server-mode.json")
-    .then(async (response) => response.ok && isJson(response) && (await response.json())?.server === false)
-    .catch(() => false);
+  // The viewed label is independent of permission to fall back to local demo data.
+  const labelDemo = () => document.querySelectorAll("[data-public-site-label]").forEach(node => {
+    node.textContent = "Демо-сайт оформления приглашений";
+  });
+  const marker = request("/server-mode.json")
+    .then(async response => response.ok && isJson(response) ? await response.json() : null)
+    .catch(() => null);
   const query = new URLSearchParams(location.search);
   const event = query.get("event");
   const isPublicHall = Boolean(document.getElementById("seat-plan")) && !query.get("venue");
   const scope = isPublicHall ? "?occupancy=hall" + (event ? "&event=" + encodeURIComponent(event) : "") : "";
   const response = await request("/api/public" + scope);
-  if (response.status === 404 && await demo) return false;
+  if (response.status === 404 && (await marker)?.server === false) {
+    labelDemo();
+    return false;
+  }
   if (!response.ok || !isJson(response)) throw unavailable();
   const state = await response.json().catch(() => null);
   const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
   if (!Array.isArray(state?.workspace?.events) || !Array.isArray(state.workspace.venues)
     || !isRecord(state.reservations) || !isRecord(state.blocks)) throw unavailable();
   eventTimeZone = state.eventTimeZone || DEFAULT_EVENT_TIME_ZONE;
+  void marker.then(config => {
+    if (config?.server === true && config.demo === true) labelDemo();
+  });
   u = true;
   R = state.mailEnabled === true;
   g = state.workspace;
