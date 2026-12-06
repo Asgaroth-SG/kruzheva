@@ -185,7 +185,7 @@ function kt(){if(!$)try{if(a){const e=vt(a.id);S.clear(),K.clear(),temporarilyHe
   if (seat.held) {
     if (!checkoutSeats.has(seat.id)) temporarilyHeld.add(seat.id);
   } else K.add(seat.id);
-}return}const t=JSON.parse(localStorage.getItem(it)||"[]");if(Array.isArray(t))for(const e of t)L.has(e)&&S.add(e)}catch{}}function Gt(){let t=927814;const e=[];for(const s of T){const i=d("div","sector");i.dataset.sector=s.key;const c=d("h4","",s.name);i.append(c);const u=s.rowLayout,m=u||Array.from({length:s.rows},(p,h)=>({label:h+1,groups:[s.width]})),f=qt(m);for(const p of m){const h=d("div",u?"seat-row seat-row-detailed":"seat-row"),g=()=>{const J=d("span","row-number",String(p.label));return J.setAttribute("aria-hidden","true"),J};h.append(g());let r=0;const B=p.groups.length>1?f:p.groups;for(const[J,Mt]of B.entries()){const Z=u?d("div","seat-band"):h;u&&(Z.style.setProperty("--band-width",String(Mt)),h.append(Z));for(let dt=0;dt<(p.groups[J]||0);dt++){r++;const N=s.key+"-"+p.label+"-"+r,M=d("button","seat");M.type="button",M.textContent=String(r),M.dataset.seat=N,!u&&s.aisle&&r===Math.ceil(s.width/2)+1&&(M.dataset.aisle="");const zt={id:N,section:s.name,row:p.label,number:r,button:M};L.set(N,zt),t=Math.imul(t,1664525)+1013904223>>>0,e.push([N,t]),Z.append(M)}}h.append(g()),i.append(h)}o("#sections").append(i)}const n=new Set(a||$?[]:e.sort((s,i)=>s[1]-i[1]).slice(0,86).map(([s])=>s));kt();for(const s of L.values())s.initiallyOccupied=n.has(s.id),O(s)}function O(t){const e=t.initiallyOccupied||S.has(t.id),n=!e&&K.has(t.id),held=!e&&!n&&temporarilyHeld.has(t.id);t.button.disabled=e||n||held,t.button.classList.toggle("occupied",e),t.button.classList.toggle("blocked",n),t.button.classList.toggle("seat-on-hold",held),t.button.classList.toggle("chosen",l.has(t.id)),t.button.setAttribute("aria-label",y(t)+(e?" · занято":n?" · недоступно":held?" · временно занято":"")),e||n||held?t.button.removeAttribute("aria-pressed"):t.button.setAttribute("aria-pressed",String(l.has(t.id)))}function Ht(t,kind="warning"){clearTimeout(ft),systemMessageFromText(X,kind,t),X.classList.add("visible"),ft=setTimeout(()=>X.classList.remove("visible"),2800)}function comparePlaces(first, second) {
+}return}const t=JSON.parse(localStorage.getItem(it)||"[]");if(Array.isArray(t))for(const e of t)L.has(e)&&S.add(e)}catch{}}function Gt(){let t=927814;const e=[];for(const s of T){const i=d("div","sector");i.dataset.sector=s.key;const c=d("h4","",s.name);i.append(c);const u=s.rowLayout,m=u||Array.from({length:s.rows},(p,h)=>({label:h+1,groups:[s.width]})),f=qt(m);for(const p of m){const h=d("div",u?"seat-row seat-row-detailed":"seat-row"),g=()=>{const J=d("span","row-number",String(p.label));return J.setAttribute("aria-hidden","true"),J};h.append(g());let r=0;const B=p.groups.length>1?f:p.groups;for(const[J,Mt]of B.entries()){const Z=u?d("div","seat-band"):h;u&&(Z.style.setProperty("--band-width",String(Mt)),h.append(Z));for(let dt=0;dt<(p.groups[J]||0);dt++){r++;const N=s.key+"-"+p.label+"-"+r,M=d("button","seat");M.type="button",M.tabIndex=-1,M.textContent=String(r),M.dataset.seat=N,!u&&s.aisle&&r===Math.ceil(s.width/2)+1&&(M.dataset.aisle="");const zt={id:N,section:s.name,row:p.label,number:r,button:M};L.set(N,zt),t=Math.imul(t,1664525)+1013904223>>>0,e.push([N,t]),Z.append(M)}}h.append(g()),i.append(h)}o("#sections").append(i)}const n=new Set(a||$?[]:e.sort((s,i)=>s[1]-i[1]).slice(0,86).map(([s])=>s));kt();for(const s of L.values())s.initiallyOccupied=n.has(s.id),O(s)}function O(t){const e=t.initiallyOccupied||S.has(t.id),n=!e&&K.has(t.id),held=!e&&!n&&temporarilyHeld.has(t.id);t.button.disabled=e||n||held,t.button.classList.toggle("occupied",e),t.button.classList.toggle("blocked",n),t.button.classList.toggle("seat-on-hold",held),t.button.classList.toggle("chosen",l.has(t.id)),t.button.setAttribute("aria-label",y(t)+(e?" · занято":n?" · недоступно":held?" · временно занято":"")),e||n||held?t.button.removeAttribute("aria-pressed"):t.button.setAttribute("aria-pressed",String(l.has(t.id)))}function Ht(t,kind="warning"){clearTimeout(ft),systemMessageFromText(X,kind,t),X.classList.add("visible"),ft=setTimeout(()=>X.classList.remove("visible"),2800)}function comparePlaces(first, second) {
   const rank = place => { const index = T.findIndex(section => section.name === place.section); return index < 0 ? T.length : index; };
   const natural = (a, b) => { const x = Number(a), y = Number(b); return Number.isFinite(x) && Number.isFinite(y) ? x - y : String(a).localeCompare(String(b), 'ru', { numeric: true }); };
   return rank(first) - rank(second) || natural(first.section, second.section) || natural(first.row, second.row) || natural(first.number, second.number);
@@ -224,6 +224,71 @@ const overviewButton = o("#hall-overview");
 let lastSector = T[0];
 let sectorButtons = [];
 let seatMapMounted = false;
+let tabSeat = null;
+const availableSeat = button => !button.disabled && !button.closest(".sector")?.hidden;
+function setTabSeat(button) {
+  if (tabSeat && tabSeat !== button) tabSeat.tabIndex = -1;
+  tabSeat = button;
+  if (tabSeat) tabSeat.tabIndex = 0;
+}
+function rowSeats(row) {
+  return row ? [...row.querySelectorAll("button.seat")].filter(availableSeat) : [];
+}
+function nearestSeat(choices, reference) {
+  const number = Number(reference.textContent);
+  return choices.reduce((best, item) =>
+    Math.abs(Number(item.textContent) - number) < Math.abs(Number(best.textContent) - number) ? item : best);
+}
+function refreshSeatTabStop(previousFocus) {
+  if (!tabSeat || !availableSeat(tabSeat)) {
+    const local = rowSeats(tabSeat?.closest(".seat-row"));
+    const first = () => {
+      for (const seat of L.values()) if (availableSeat(seat.button)) return seat.button;
+      return null;
+    };
+    setTabSeat(local.length ? nearestSeat(local, tabSeat) : first());
+  }
+  if (previousFocus && !availableSeat(previousFocus)) {
+    (tabSeat || o("#hall-title")).focus({ preventScroll: true });
+  }
+}
+function seatFocus() {
+  const active = document.activeElement;
+  return active?.matches("button.seat") && R.contains(active) ? active : null;
+}
+R.addEventListener("focusin", () => {
+  const button = seatFocus();
+  if (button && availableSeat(button)) setTabSeat(button);
+});
+R.addEventListener("keydown", event => {
+  const current = seatFocus();
+  if (!current || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const row = current.closest(".seat-row");
+  const seats = rowSeats(row);
+  const position = seats.indexOf(current);
+  let next;
+  switch (event.key) {
+    case "ArrowLeft": next = seats[position - 1]; break;
+    case "ArrowRight": next = seats[position + 1]; break;
+    case "Home": next = seats[0]; break;
+    case "End": next = seats.at(-1); break;
+    case "ArrowUp":
+    case "ArrowDown": {
+      const rows = [...R.querySelectorAll(".sector:not([hidden]) .seat-row")];
+      const step = event.key === "ArrowUp" ? -1 : 1;
+      for (let index = rows.indexOf(row) + step; index >= 0 && index < rows.length; index += step) {
+        const choices = rowSeats(rows[index]);
+        if (!choices.length) continue;
+        next = nearestSeat(choices, current);
+        break;
+      }
+      break;
+    }
+    default: return;
+  }
+  event.preventDefault();
+  next?.focus();
+});
 let pinchScale = null, pinch = null, suppressMapClickUntil = 0;
 function mountSeatMap() {
   if (seatMapMounted) return;
@@ -241,6 +306,7 @@ function mountSeatMap() {
   new ResizeObserver(q).observe(nt);
 }
 function selectSector(section) {
+  const previousFocus = seatFocus();
   z = section;
   if (section) lastSector = section;
   j = "auto";
@@ -254,6 +320,7 @@ function selectSector(section) {
   });
   nt.scrollLeft = nt.scrollTop = 0;
   q();
+  refreshSeatTabStop(previousFocus);
 }
 overviewButton.addEventListener("click", () => selectSector(wt.matches ? undefined : z ? undefined : lastSector));
 function updateMapHint() {
@@ -371,6 +438,7 @@ o("#zoom-out").addEventListener("click", () => St(-6));
 o("#zoom-fit").addEventListener("click", () => selectSector(undefined));
 wt.addEventListener("change", () => selectSector(z));
 function W() {
+  const previousFocus = seatFocus();
   kt();
   const preserveFormSelection = serverCheckout && k.open && !st.hidden;
   for (const seat of L.values()) {
@@ -378,6 +446,7 @@ function W() {
         (S.has(seat.id) || K.has(seat.id) || temporarilyHeld.has(seat.id))) Q(seat);
     O(seat);
   }
+  if (seatMapMounted) refreshSeatTabStop(previousFocus);
 }addEventListener("storage",t=>{t.key!==it&&t.key!==Dt||(W(),k.open&&!st.hidden&&(updateBookingSummary(),bookingNotice("Схема зала изменилась. Проверьте выбранные места.", "warning")))});A()&&(addEventListener("kruzheva:data-updated",W),setInterval(()=>Y(a?.id).catch(()=>{}),1e4),addEventListener("focus",()=>Y(a?.id).catch(()=>{})));
 if (serverCheckout) {
   o("#held-seat-legend").hidden = false;
@@ -414,7 +483,10 @@ k.addEventListener("close", () => {
     const focusTarget = bookingClosed && bookingClosedNotice
       ? (savedInvitations ? closedTicketsButton : bookingClosedNotice)
       : savedInvitations ? lt : P.disabled ? o("#hall-title") : P;
-    focusTarget.focus({ preventScroll: true });
+    const selected = !savedInvitations && !bookingClosed && !bookingUnavailable
+      ? [...l.values()].map(seat => seat.button).find(availableSeat) : null;
+    if (selected) selected.focus();
+    else focusTarget.focus({ preventScroll: true });
   }
   if (v) ot.reset();
 });

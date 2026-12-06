@@ -10,16 +10,16 @@
   <script type="module" crossorigin src="./assets/modulepreload-polyfill-B5Qt9EMX.js"></script>
   <script type="module" crossorigin src="./assets/ui-CaFGTS1W.js"></script>
   <script type="module" crossorigin src="./assets/demo-events-flow-v3.js"></script>
-  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=book-04"></script>
+  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=a11y-01"></script>
   <link rel="modulepreload" crossorigin href="./assets/demo-hall-flow-v3.js?v=event-loading">
-  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=book-04">
+  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=a11y-01">
   <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
   <link rel="stylesheet" crossorigin href="./assets/600-DlkEpjBe.css">
   <link rel="stylesheet" crossorigin href="./assets/latin-400-CZaoA-K1.css">
   <link rel="stylesheet" crossorigin href="./assets/style-flow-v3.css?v=seat-touch-1">
 <link rel="stylesheet" href="./assets/support-chat.css?v=mobile-compact-10">
 <link rel="stylesheet" href="./assets/seat-hold.css?v=4">
-<link rel="stylesheet" href="./assets/hall-legend.css?v=1">
+<link rel="stylesheet" href="./assets/hall-legend.css?v=a11y-01">
 <link rel="stylesheet" href="./assets/manage-booking.css?v=1">
 <link rel="stylesheet" href="./assets/saved-tickets.css?v=12">
 <link rel="stylesheet" href="./assets/system-messages.css?v=event-loading">
@@ -91,7 +91,8 @@
             <button type="button" id="zoom-in" aria-label="Увеличить схему">+</button>
           </div>
         </div>
-        <div class="map-scroll" id="map-scroll" aria-label="Схема мест, прокручивается по горизонтали"><div class="seat-plan" id="seat-plan"><div class="stage">Сцена</div><div id="sections"></div></div></div>
+        <div class="map-scroll" id="map-scroll" aria-label="Схема мест, прокручивается по горизонтали"><div class="seat-plan" id="seat-plan" role="group" aria-label="Места на схеме" aria-describedby="seat-keyboard-help"><div class="stage">Сцена</div><div id="sections"></div></div></div>
+        <p class="map-hint keyboard-map-hint" id="seat-keyboard-help">На клавиатуре: стрелки перемещают фокус, Пробел или Enter выбирают и снимают место. Tab переводит к следующему элементу.</p>
         <p class="map-hint">Прокрутите схему, чтобы увидеть другие места.</p>
       </div>
       <aside class="cart glass" id="cart" aria-label="Выбранные места">
