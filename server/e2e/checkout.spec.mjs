@@ -887,3 +887,73 @@ test('Новый серверный отсчёт на схеме не приба
   await expect(page.locator('#hall-title')).toHaveText('Выберите места')
   await expect(page.locator('#checkout')).toBeEnabled()
 })
+
+test('Зритель оформляет и открывает приглашение только клавиатурой', async ({ context, page }) => {
+  await context.route('**/*', route =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  const recipient = 'keyboard-checkout@example.test'
+  const hall = origin + '/hall.html?event=' + eventId
+  const seat = id => page.locator('button[data-seat="' + id + '"]')
+  const tabTo = async (target, max = 24) => {
+    await expect(target).toBeVisible()
+    for (let attempt = 0; attempt < max; attempt++) {
+      if (await target.evaluate(el => el === document.activeElement)) return
+      await page.keyboard.press('Tab')
+    }
+    await expect(target).toBeFocused({ timeout: 500 })
+  }
+  const type = async (label, value) => {
+    const input = page.getByLabel(label, { exact: true })
+    await tabTo(input)
+    await page.keyboard.insertText(value)
+    await expect(input).toHaveValue(value)
+  }
+
+  await page.goto(hall)
+  await tabTo(page.locator('#seat-plan button[tabindex="0"]'))
+  await expect(seat('P-1-1')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(seat('P-3-1')).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(page.locator('#cart-count')).toContainText('Выбрано 1')
+  await tabTo(page.locator('#checkout'))
+  await page.keyboard.press('Enter')
+  const firstFormReady = delay(1250)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(seat('P-3-1')).toBeFocused()
+  await firstFormReady
+
+  await tabTo(page.locator('#checkout'))
+  await page.keyboard.press('Enter')
+  const secondFormReady = delay(1250)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await type('Фамилия', 'Тестова')
+  await type('Имя', 'Анна')
+  await type('Номер телефона', '+7 (900) 123-45-67')
+  await type('Адрес почты', recipient)
+  await tabTo(page.locator('#guest-consent'))
+  await page.keyboard.press('Space')
+  await expect(page.locator('#guest-consent')).toBeChecked()
+  await tabTo(page.getByRole('button', { name: 'Продолжить', exact: true }))
+  await secondFormReady
+  await page.keyboard.press('Enter')
+
+  const code = page.getByRole('textbox', { name: 'Код из письма', exact: true })
+  await expect(page.getByRole('heading', { name: 'Введите код из письма', exact: true })).toBeFocused()
+  await tabTo(code)
+  const pin = mail.codes.find(item => item.email === recipient)?.code
+  expect(pin).toMatch(/^\d{6}$/)
+  expect(mail.tickets.some(item => item.email === recipient)).toBe(false)
+  await page.keyboard.insertText(pin)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#ticket-heading')).toBeVisible()
+  await expect(page.locator('#seat-invitation-list > li')).toHaveCount(1)
+  const open = page.getByRole('button', { name: /^Открыть приглашение: / })
+  await tabTo(open)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#invitation-qr')).toBeVisible()
+  await expect(page.locator('#invitation-guest')).toHaveText('Тестова Анна')
+})
