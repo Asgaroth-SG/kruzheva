@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { closeSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { localJsonRequest } from './local-http-fixture.mjs'
 
 const secrets = {
   email: 'mail03-secret@example.test',
@@ -26,7 +27,7 @@ const secrets = {
   stack: 'MAIL03-stack-fixture',
   serialized: 'MAIL03-serialized-fixture',
   unexpected: 'MAIL03-unexpected-fixture',
-  ip: '192.0.2.231',
+  ip: '127.0.0.231',
 }
 const diagnostics = [
   [{ code: 'EAUTH', responseCode: 535 }, 'smtp_authentication', 'error', 535, 'EAUTH'],
@@ -145,13 +146,11 @@ if (process.argv[2] !== 'fixture') {
     'Content-Type': 'application/json',
     Cookie: 'kruzheva_session=' + secrets.session + '; fixture=' + secrets.cookie,
     Authorization: 'Bearer ' + secrets.authorization,
-    'X-Forwarded-For': secrets.ip,
   }
-  async function send(path, payload, ip = secrets.ip) {
-    const response = await fetch(origin + path + '?token=' + secrets.url, {
-      method: 'POST', headers: { ...headers, 'X-Forwarded-For': ip }, body: JSON.stringify(payload),
+  function send(path, payload, ip = secrets.ip) {
+    return localJsonRequest(origin + path + '?token=' + secrets.url, {
+      method: 'POST', headers, body: payload, localAddress: ip,
     })
-    return { status: response.status, body: await response.json() }
   }
   const recover = (email, ip) => send('/api/tickets/recovery', { eventId: 'concert', email }, ip)
   const supportPayload = { consent: true, name: secrets.name, email: secrets.email, message: secrets.support, page: '/?token=' + secrets.url }
@@ -174,7 +173,7 @@ if (process.argv[2] !== 'fixture') {
     mail.fail = true
     for (const [index, [details]] of diagnostics.entries()) {
       mail.error = details ? errorWithSecrets(details) : secrets.message
-      const result = await recover('failure-' + index + '@example.test', '192.0.2.' + (10 + index))
+      const result = await recover('failure-' + index + '@example.test', '127.0.0.' + (10 + index))
       assert.deepEqual(result, { status: 503, body: { error: 'Не удалось отправить код. Попробуйте позже.' } })
     }
     mail.error = errorWithSecrets({ code: 'EAUTH', responseCode: 535 })

@@ -9,6 +9,7 @@ services:
     environment:
       PORT: "3000"
       DB_PATH: /data/kruzheva.sqlite
+      CADDY_CLIENT_IP_PROXY: ${CADDY_CLIENT_IP_PROXY-caddy}
       SITE_ORIGIN: ${SITE_ORIGIN:?Set the public HTTPS origin in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set the administrator password in .env}
       SMTP_ENABLED: ${SMTP_ENABLED:-false}

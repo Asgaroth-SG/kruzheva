@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { clientAddressResolver } from './client-address.mjs'
 import sharp from 'sharp'
 import { eventFontData, eventPosterData, vkContactUrl } from '../dist/assets/event-content-policy.js'
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
@@ -295,7 +296,8 @@ const heldSeats = (eventId, now = Date.now()) => db.prepare(
 const deleteHold = (token) => db.prepare('DELETE FROM seat_holds WHERE token=?').run(token)
 const validHoldToken = (token) => typeof token === 'string' && /^[a-f0-9]{48}$/.test(token)
 const validVerificationToken = (token) => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
-const requestIp = req => req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+const proxyAddress = clientAddressResolver(process.env.CADDY_CLIENT_IP_PROXY)
+const { requestIp } = proxyAddress
 
 function createHold({ eventId, layout, seats }, ip, fixed = false) {
   if (typeof eventId !== 'string' || !Array.isArray(seats) || seats.length < 1 || seats.length > 4 ||
@@ -774,7 +776,7 @@ export const server = createServer(async (req, res) => {
       const data = await body(req, 16_384)
       if (!data || typeof data !== 'object') return fail(res, 400, 'Некорректный запрос.')
       if (req.method === 'POST') {
-        const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+        const ip = requestIp(req)
         if (limited('seat-hold', ip, 24, 600000)) return fail(res, 429, 'Слишком много попыток. Попробуйте позже.')
         return send(res, 200, transaction(() => createHold(data, ip)))
       }
@@ -784,7 +786,7 @@ export const server = createServer(async (req, res) => {
       return send(res, 200, { ok: true })
     }
     if (path === '/api/login' && req.method === 'POST') {
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+      const ip = requestIp(req)
       if (limited('login', ip, 8, 600000)) return fail(res, 429, 'Слишком много попыток входа. Подождите и попробуйте позже.')
       const { password: supplied } = await body(req, smallBodyLimit)
       if (typeof supplied !== 'string' || Buffer.byteLength(supplied, 'utf8') > maxPasswordBytes)
@@ -889,7 +891,7 @@ export const server = createServer(async (req, res) => {
     }
     if (path === '/api/bookings/email-verification' && ['POST', 'PATCH'].includes(req.method)) {
       if (!mailEnabled) return fail(res, 503, 'Отправка писем временно недоступна.')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+      const ip = requestIp(req)
       const { bookingId, token, email, code, intent } = (await body(req, smallBodyLimit)) || {}
       const check = typeof bookingId === 'string' && typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
         ? db.prepare('SELECT * FROM invitation_email_checks WHERE reservation_id=? AND token_hash=? AND expires_at>?').get(bookingId, tokenHash(token), Date.now())
@@ -1011,7 +1013,7 @@ export const server = createServer(async (req, res) => {
     }
     if (path === '/api/tickets/recovery' && ['POST', 'PATCH'].includes(req.method)) {
       if (!mailEnabled) return fail(res, 503, 'Отправка кодов сейчас недоступна.')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+      const ip = requestIp(req)
       const input = (await body(req, smallBodyLimit)) || {}
       const now = Date.now()
       if (req.method === 'POST') {
@@ -1102,7 +1104,7 @@ export const server = createServer(async (req, res) => {
       return fail(res, 410, 'Откройте раздел «Мои приглашения» на странице события и подтвердите почту.')
     }
     if (path === '/api/tickets/claim' && req.method === 'POST') {
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+      const ip = requestIp(req)
       if (limited('claim', ip, 10, 600000)) return fail(res, 429, 'Слишком много попыток. Повторите позже.')
       const { token } = await body(req, smallBodyLimit)
       if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return fail(res, 400, 'Ссылка на приглашение недействительна. Откройте ссылку из письма или запросите новое письмо.')
@@ -1120,7 +1122,7 @@ export const server = createServer(async (req, res) => {
       return send(res, 200, { ticket: { id: record.id, guest: record.guest, places: record.places }, event })
     }
     if (path === '/api/bookings/manage' && ['POST', 'DELETE'].includes(req.method)) {
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+      const ip = requestIp(req)
       if (limited('manage-booking', ip, 24, 600000)) return fail(res, 429, 'Слишком много попыток. Повторите позже.')
       const { token, seats } = (await body(req, smallBodyLimit)) || {}
       if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return fail(res, 400, 'Ссылка для управления приглашениями недействительна. Запросите письмо ещё раз.')
@@ -1295,6 +1297,14 @@ export const server = createServer(async (req, res) => {
 const sessionSweep = setInterval(() => pruneSessions(Date.now()), 60_000)
 sessionSweep.unref()
 server.once('close', () => clearInterval(sessionSweep))
+if (proxyAddress.enabled) {
+  const refresh = () => { void proxyAddress.refresh() }
+  refresh()
+  const proxySweep = setInterval(refresh, 5000)
+  proxySweep.unref()
+  server.once('close', () => clearInterval(proxySweep))
+}
+
 
 if (mailEnabled) {
   for (const processQueue of [processCheckoutMailQueue, processCancellationMailQueue]) {

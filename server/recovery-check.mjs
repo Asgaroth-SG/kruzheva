@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
+import { localJsonRequest } from './local-http-fixture.mjs'
 
 const origin = 'http://127.0.0.1:' + (process.env.RECOVERY_TEST_PORT || '39877')
 Object.assign(process.env, {
@@ -37,13 +38,12 @@ if (!server.listening) await once(server, 'listening')
 
 const recovery = '/api/tickets/recovery'
 const email = name => name + '@example.test'
-async function request(method, body, ip = '192.0.2.1', url = recovery) {
-  const response = await fetch(origin + url, {
-    method,
-    headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
-    body: JSON.stringify(body),
+function request(method, body, ip = '127.0.0.2', url = recovery) {
+  return localJsonRequest(origin + url, {
+    method, localAddress: ip,
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body,
   })
-  return { status: response.status, body: await response.json() }
 }
 const start = (address, ip) => request('POST', { eventId: 'concert', email: address }, ip)
 const confirm = (id, code) => request('PATCH', { requestId: id, code })
@@ -139,7 +139,7 @@ try {
   assert.equal((await confirm(requestId, lastCode(repeat))).status, 429)
   advance(60001)
   assert.equal((await request('POST', { requestId })).status, 429)
-  assert.equal((await start(repeat, '192.0.2.2')).status, 429)
+  assert.equal((await start(repeat, '127.0.0.3')).status, 429)
 
   mail.failed = true
   const failedStart = await start(email('failed-start'))
@@ -158,7 +158,7 @@ try {
     .get('recovery-code-global', Date.now() - 1800000).count
   for (let count = used; count < 300; count++) addLimit.run('recovery-code-global', globalKey, Date.now())
   const beforeGlobalLimit = mail.codes.length
-  assert.equal((await start(email('global-limit'), '192.0.2.3')).status, 429)
+  assert.equal((await start(email('global-limit'), '127.0.0.4')).status, 429)
   assert.equal(mail.codes.length, beforeGlobalLimit)
 
   async function admin(path, method = 'GET', cookie) {

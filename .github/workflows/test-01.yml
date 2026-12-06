@@ -24,6 +24,7 @@ jobs:
       matrix:
         check:
           - booking-integrity
+          - client-address
           - checkout
           - csv
           - integration
