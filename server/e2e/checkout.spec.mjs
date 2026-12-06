@@ -5,6 +5,7 @@ import { registerHooks } from 'node:module'
 import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
+import sharp from 'sharp'
 import { expect, test } from '@playwright/test'
 
 const staticRoot = fileURLToPath(new URL('../../dist', import.meta.url))
@@ -335,7 +336,12 @@ test('Кабинет сохраняет контакты ВКонтакте и �
     expect((await save()).status()).toBe(400)
 
     event.published.contacts = { venueVk: 'https://vk.com/club1', ensembleVk: 'https://vk.ru/club2', phone: '+79991234567' }
-    event.published.theme = { ...event.published.theme, poster }
+    const wider = await sharp({ create: { width: 4097, height: 1, channels: 3, background: '#112233' } }).png().toBuffer()
+    event.published.theme = { ...event.published.theme, poster: 'data:image/png;base64,' + wider.toString('base64') }
+    const tooWide = await save()
+    expect(tooWide.status()).toBe(400)
+    expect((await tooWide.json()).error).toContain('4096 × 4096')
+    event.published.theme.poster = poster
     const result = await save()
     expect(result.status()).toBe(200)
     expect((await result.json()).revision).toBe(revision + 1)

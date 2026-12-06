@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import sharp from 'sharp'
 import { eventFontData, eventPosterData, vkContactUrl } from '../dist/assets/event-content-policy.js'
 import { createHash, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -529,13 +530,15 @@ function renewHold(token) {
     return { result: 'held', remainingMs: expires - now, canExtend: expires < deadline }
   })
 }
-function validateWorkspace(workspace, previous) {
+const invalidPosterMessage = 'Загрузите афишу в формате JPG, PNG или WebP с разрешением до 4096 × 4096.'
+async function validateWorkspace(workspace, previous) {
   if (!workspace || !Array.isArray(workspace.events) || !Array.isArray(workspace.venues) || !workspace.venues.length || !workspace.events.length) throw new PublicHttpError(400, 'Некорректные данные событий или площадок.')
   if (workspace.events.length > 100 || workspace.venues.length > 100) throw new PublicHttpError(400, 'Слишком много событий или площадок.')
   if (workspace.events.some((event) => !event || typeof event.id !== 'string' || !event.id || typeof event.title !== 'string') || workspace.venues.some((venue) => !venue || typeof venue.id !== 'string' || !venue.id || !Array.isArray(venue.sections))) throw new PublicHttpError(400, 'Некорректная структура данных.')
   if (new Set(workspace.events.map(event => event.id)).size !== workspace.events.length)
     throw new PublicHttpError(400, 'Идентификаторы событий должны быть уникальными.')
   const previousEvents = new Map(previous?.events.map(event => [event.id, event]))
+  const posters = new Set()
   for (const event of workspace.events) {
     const old = previousEvents.get(event.id)
     for (const [version, before] of [[event, old], [event.published, old?.published]]) {
@@ -545,13 +548,30 @@ function validateWorkspace(workspace, previous) {
       for (const [value, oldValue, validate, message] of [
         [version.contacts?.venueVk, before?.contacts?.venueVk, vkContactUrl, 'Укажите ссылку ВКонтакте на vk.com или vk.ru.'],
         [version.contacts?.ensembleVk, before?.contacts?.ensembleVk, vkContactUrl, 'Укажите ссылку ВКонтакте на vk.com или vk.ru.'],
-        [version.theme?.poster, before?.theme?.poster, eventPosterData, 'Загрузите афишу в формате JPG, PNG или WebP.'],
         [version.theme?.fontData, before?.theme?.fontData, eventFontData, 'Загрузите шрифт WOFF2, WOFF, TTF или OTF размером до 1,5 МБ.'],
       ]) {
         if (value != null && value !== '' && value !== oldValue && !validate(value)) throw new PublicHttpError(400, message)
       }
+      const poster = version.theme?.poster
+      if (poster != null && poster !== '' && poster !== before?.theme?.poster) {
+        if (!eventPosterData(poster)) throw new PublicHttpError(400, invalidPosterMessage)
+        posters.add(poster)
+      }
       const error = eventEndError(version, eventTimeZone)
       if (error) throw new PublicHttpError(400, error[1])
+    }
+  }
+  for (const poster of posters) {
+    const comma = poster.indexOf(',')
+    const format = poster.slice('data:image/'.length, poster.indexOf(';')).toLowerCase()
+    const bytes = Buffer.from(poster.slice(comma + 1), 'base64')
+    let info
+    try { info = await sharp(bytes, { limitInputPixels: 4096 * 4096 }).metadata() } catch {
+      throw new PublicHttpError(400, invalidPosterMessage)
+    }
+    if (!info || info.format !== format || !info.width || !info.height ||
+        info.width > 4096 || info.height > 4096 || (info.pages || 1) !== 1) {
+      throw new PublicHttpError(400, invalidPosterMessage)
     }
   }
 }
@@ -1069,10 +1089,10 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/admin/occupancy' && req.method === 'GET') return send(res, 200, { reservations: allByEvent('reservations'), blocks: allByEvent('blocks') })
     if (path === '/api/admin/workspace' && req.method === 'PUT') {
       const data = await body(req, workspaceBodyLimit)
+      const current = readWorkspace()
+      if (current.revision === data.revision) await validateWorkspace(data.workspace, current.workspace)
       const result = transaction(() => {
-        const current = readWorkspace()
-        if (current.revision !== data.revision) return null
-        validateWorkspace(data.workspace, current.workspace)
+        if (current.revision !== data.revision || db.prepare('SELECT revision FROM workspace WHERE id=1').get().revision !== current.revision) return null
         validatePublishedLayouts(data.workspace, current.workspace)
         const now = Date.now()
         const { changes, conflicts } = checkPublication(current.workspace, data.workspace, now)
@@ -1154,7 +1174,7 @@ export const server = createServer(async (req, res) => {
     }
     if (path === '/api/admin/import' && req.method === 'POST') {
       const data = await body(req, workspaceBodyLimit)
-      validateWorkspace(data.workspace)
+      await validateWorkspace(data.workspace)
       if (!data.bookings || !data.blocks || typeof data.bookings !== 'object' || typeof data.blocks !== 'object') return fail(res, 400, 'Некорректная резервная копия.')
       const imported = transaction(() => {
         if (db.prepare('SELECT 1 FROM reservations LIMIT 1').get() ||
