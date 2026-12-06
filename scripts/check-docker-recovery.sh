@@ -57,7 +57,7 @@ has_mail_net=1
 
 # Test the shipping Caddy routes with a local CA; no public DNS or ports.
 { printf '{\n  admin off\n  skip_install_trust\n}\n'
-  sed 's/^test\.asgaroth\.ru {/https:\/\/127.0.0.1 {\n    tls internal/' "$second/Caddyfile.site.example"
+  sed 's/^test\.asgaroth\.ru {/https:\/\/localhost {\n    tls internal/' "$second/Caddyfile.site.example"
 } > "$scratch/Caddyfile"
 chmod 644 "$scratch/Caddyfile"
 docker run -d --name "$proxy" --network "$network" --network-alias caddy \
@@ -72,15 +72,20 @@ for attempt in {1..30}; do
   sleep 1
 done
 test -s "$scratch/root.crt"
-export SITE_ORIGIN="https://127.0.0.1:$port"
+export SITE_ORIGIN="https://localhost:$port"
 export CADDY_NETWORK="$network" CADDY_CLIENT_IP_PROXY=caddy SMTP_ENABLED=false
 export ADMIN_PASSWORD="$(openssl rand -hex 24)"
 export RESTORE_CA="$scratch/root.crt"
 
 ready() {
-  curl --silent --show-error --fail --cacert "$RESTORE_CA" \
-    --retry 20 --retry-delay 1 --retry-connrefused --max-time 4 \
-    "$SITE_ORIGIN/api/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
+  for attempt in {1..25}; do
+    if curl --silent --fail --cacert "$RESTORE_CA" --resolve "localhost:$port:127.0.0.1" \
+      --max-time 4 "$SITE_ORIGIN/api/health" -o "$scratch/health.json"; then break; fi
+    sleep 1
+  done
+  test -s "$scratch/health.json"
+  python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True' < "$scratch/health.json"
+  rm -- "$scratch/health.json"
 }
 original_started=1
 compose "$tag-first" "$first" up -d --build
@@ -99,7 +104,7 @@ python3 "$root/scripts/docker-recovery-fixture.py" verify
 container=$(compose "$tag-restored" "$second" ps -q kruzheva-api)
 test -n "$container"
 test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$container")" = '0'
-curl -fsS --cacert "$RESTORE_CA" "$SITE_ORIGIN/invitation.html" -D "$scratch/headers" -o "$scratch/invitation"
+curl -fsS --cacert "$RESTORE_CA" --resolve "localhost:$port:127.0.0.1" "$SITE_ORIGIN/invitation.html" -D "$scratch/headers" -o "$scratch/invitation"
 cmp "$scratch/invitation" "$second/dist/invitation.html"
 grep -qiE '^x-robots-tag:.*noindex' "$scratch/headers"
 grep -qiE '^content-security-policy:.*script-src' "$scratch/headers"
