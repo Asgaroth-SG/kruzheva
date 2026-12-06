@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_EVENT_TIME_ZONE, eventEndError, getBookingDeadline, getEventStatus, getEventTiming } from '../dist/assets/event-status.js'
 import { mailEnabled, sendTicketMail, sendSupportMail, sendSupportConfirmation, sendCancellationMail, sendEmailVerificationCode } from './mailer.mjs'
+import { normalizeMailbox } from './mailbox.mjs'
 import { logMailFailure, logRequestFailure, logStarted } from './logger.mjs'
 import { compareLayouts, publishedLayoutIsValid, sameSeat, seatMap } from './hall-layout.mjs'
 
@@ -55,6 +56,11 @@ CREATE TABLE IF NOT EXISTS checkout_mail_jobs (
   attempts INTEGER NOT NULL DEFAULT 0, lease_until INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS checkout_mail_due ON checkout_mail_jobs(next_at,lease_until);
+CREATE TABLE IF NOT EXISTS cancellation_mail_jobs (
+  id TEXT PRIMARY KEY, event_id TEXT NOT NULL, reservation_id TEXT NOT NULL,
+  mailbox_hash TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cancellation_mail_created ON cancellation_mail_jobs(created_at);
 CREATE TABLE IF NOT EXISTS blocks (event_id TEXT NOT NULL, seat_id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(event_id,seat_id));
 CREATE TABLE IF NOT EXISTS ticket_links (token_hash TEXT PRIMARY KEY, event_id TEXT NOT NULL, reservation_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ticket_links_reservation ON ticket_links(reservation_id);
@@ -245,6 +251,14 @@ function rateLimitWait(scope, key, max, windowMs) {
   const rows = db.prepare('SELECT at FROM rate_limits WHERE scope=? AND key_hash=? AND at>? ORDER BY at DESC LIMIT ?').all(scope, tokenHash(scope + '\0' + key), now - windowMs, max)
   return rows.length >= max ? Math.max(1, Math.ceil((rows[max - 1].at + windowMs - now) / 1000)) : 0
 }
+function consumeMailQuotas(limits) {
+  const wait = Math.max(...limits.map(args => rateLimitWait(...args)))
+  if (!wait) for (const args of limits) consumeRateLimit(...args)
+  return wait
+}
+function mailThrottled(res, wait, error = 'Слишком много запросов. Повторите позже.') {
+  return send(res, 429, { error, retryAfter: wait }, { 'Retry-After': String(wait) })
+}
 function clearLimit(scope, key) { db.prepare('DELETE FROM rate_limits WHERE scope=? AND key_hash=?').run(scope, tokenHash(scope + '\0' + key)) }
 function transaction(action) {
   db.exec('BEGIN IMMEDIATE')
@@ -258,8 +272,6 @@ const heldSeats = (eventId, now = Date.now()) => db.prepare(
 const deleteHold = (token) => db.prepare('DELETE FROM seat_holds WHERE token=?').run(token)
 const validHoldToken = (token) => typeof token === 'string' && /^[a-f0-9]{48}$/.test(token)
 const validVerificationToken = (token) => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
-const recoveryMailbox = /^[a-z0-9_!#$%&'*+/=?^`{|}~-]+(?:\.[a-z0-9_!#$%&'*+/=?^`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/
-const validRecoveryMailbox = email => email.length <= 254 && email.indexOf('@') <= 64 && recoveryMailbox.test(email)
 const requestIp = req => req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
 
 function createHold({ eventId, layout, seats }, ip, fixed = false) {
@@ -450,6 +462,39 @@ async function confirmPendingInvitation(id, token, code, requestId) {
   return pendingState(pendingById(id))
 }
 
+const cancellationMailboxHash = (address) => tokenHash('cancellation-mailbox\0' + address)
+
+async function processCancellationMailQueue() {
+  if (!db.prepare('SELECT 1 FROM cancellation_mail_jobs LIMIT 1').get()) return
+  const claimed = transaction(() => {
+    const now = Date.now()
+    db.prepare('DELETE FROM cancellation_mail_jobs WHERE created_at<=?').run(now - 300_000)
+    const job = db.prepare('SELECT * FROM cancellation_mail_jobs ORDER BY created_at LIMIT 1').get()
+    if (!job) return
+    // Claim once: requesting another link is always available subject to the same quotas.
+    // Avoid a duplicate cancellation email after an ambiguous SMTP result.
+    db.prepare('DELETE FROM cancellation_mail_jobs WHERE id=?').run(job.id)
+    const row = db.prepare('SELECT value FROM reservations WHERE id=? AND event_id=?')
+      .get(job.reservation_id, job.event_id)
+    if (!row) return
+    const record = JSON.parse(row.value)
+    const address = normalizeMailbox(record.email)
+    if (!address || record.emailVerified === false || !record.places?.length ||
+        cancellationMailboxHash(address) !== job.mailbox_hash) return
+    const event = ticketEvent(job.event_id)
+    if (!event) return
+    const access = createBookingLink(event, job.reservation_id, now + CANCELLATION_LINK_TTL)
+    return { address, event, link: access.link, id: job.id }
+  })
+  if (!claimed) return
+  try {
+    await sendCancellationMail(claimed.address, claimed.event, claimed.link)
+  } catch (error) {
+    // An SMTP error may follow acceptance. Keep the 30-minute link usable if it arrives.
+    logMailFailure('cancellation_link', error, claimed.id)
+  }
+}
+
 function renewHold(token) {
   return transaction(() => {
     const now = Date.now()
@@ -574,21 +619,20 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true })
     if (path === '/api/support' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка сообщений временно недоступна. Попробуйте позже или откройте страницу «Контакты».')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      const retryAfter = transaction(() => {
-        const wait = rateLimitWait('support-ip', ip, 3, 1800000)
-        if (wait) return wait
-        consumeRateLimit('support-ip', ip, 3, 1800000)
-        return 0
-      })
-      if (retryAfter) return send(res, 429, { error: 'Слишком много сообщений.', retryAfter })
-      const { name, email, message, page, trap, consent } = await body(req, 4096)
+      const ip = requestIp(req)
+      const { name, email, message, page, trap, consent } = (await body(req, 4096)) || {}
       if (trap) return send(res, 200, { ok: true })
       const cleanName = typeof name === 'string' ? name.trim() : ''
-      const cleanEmail = typeof email === 'string' ? email.trim() : ''
+      const cleanEmail = normalizeMailbox(email)
       const cleanMessage = typeof message === 'string' ? message.trim() : ''
       const cleanPage = typeof page === 'string' ? page.slice(0, 300) : ''
-      if (consent !== true || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanMessage.length < 1 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
+      if (consent !== true || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || !cleanEmail || cleanMessage.length < 1 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
+      const retryAfter = transaction(() => consumeMailQuotas([
+        ['support-ip', ip, 3, 1800000],
+        ['support-address', cleanEmail, 3, 1800000],
+        ['support-global', 'all', 60, 1800000],
+      ]))
+      if (retryAfter) return mailThrottled(res, retryAfter, 'Слишком много сообщений.')
       const reference = `KR-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(5).toString('hex').toUpperCase()}`
       try {
         await sendSupportMail({ name: cleanName, email: cleanEmail, message: cleanMessage, page: cleanPage, reference })
@@ -655,8 +699,9 @@ export const server = createServer(async (req, res) => {
       const hasIdentity = namePart(ticket?.lastName) && namePart(ticket?.firstName) && namePart(ticket?.middleName, true)
       const guest = hasIdentity ? [ticket.lastName, ticket.firstName, ticket.middleName].filter(Boolean).join(' ') : ticket?.guest
       const phone = typeof ticket?.phone === 'string' ? ticket.phone.trim() : ''
-      const email = typeof ticket?.email === 'string' ? ticket.email.trim() : ''
-      const validContact = /^\+?[0-9 ()-]{10,35}$/.test(phone) && /^\d{10,15}$/.test(phone.replace(/\D/g, '')) && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      const email = normalizeMailbox(ticket?.email)
+      if (isAdmin && hasIdentity && ticket.email && !email) return fail(res, 400, 'Проверьте адрес электронной почты.')
+      const validContact = /^\+?[0-9 ()-]{10,35}$/.test(phone) && /^\d{10,15}$/.test(phone.replace(/\D/g, '')) && Boolean(email)
       if ((!isAdmin && (consent !== true || !hasIdentity || !validContact)) || trap || !ticket || typeof ticket.id !== 'string' || !/^[A-Za-z0-9_-]{10,64}$/.test(ticket.id) || !/^[\p{L} .'-]{2,160}$/u.test(guest || '') || !Array.isArray(ticket.places) || ticket.places.length < 1 || ticket.places.length > 4) return fail(res, 400, 'Проверьте данные приглашения и согласие.')
       const verificationToken = ticket.emailVerificationToken
       if (!isAdmin) {
@@ -679,7 +724,7 @@ export const server = createServer(async (req, res) => {
           const hold = createHold({ eventId, layout, seats }, ip, true)
           if (hold.result !== 'held') return hold
           const valid = seatMap(publishedEvent(eventId).venue)
-          const record = { id, guest, lastName, firstName, middleName, phone, email: email.toLowerCase(), places: seats.map(seat => valid.get(seat)) }
+          const record = { id, guest, lastName, firstName, middleName, phone, email, places: seats.map(seat => valid.get(seat)) }
           db.prepare('INSERT INTO pending_invitations (id,token_hash,event_id,layout,hold_token,expires_at,value) VALUES (?,?,?,?,?,?,?)')
             .run(id, hash, eventId, layout, hold.token, hold.expiresAt, JSON.stringify(record))
           return { result: 'created' }
@@ -740,8 +785,8 @@ export const server = createServer(async (req, res) => {
         return send(res, 200, { ok: true, verified: true, emailSent: current.mailStatus === 'sent', pending: current.mailStatus === 'pending' })
       }
       if (req.method === 'POST') {
-        const address = typeof email === 'string' ? email.trim().toLowerCase() : ''
-        if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return fail(res, 400, 'Проверьте адрес электронной почты.')
+        const address = normalizeMailbox(email)
+        if (!address) return fail(res, 400, 'Проверьте адрес электронной почты.')
         const value = String(randomInt(1000000)).padStart(6, '0')
         const digest = tokenHash(token + ':' + value + ':' + address)
         const now = Date.now()
@@ -829,25 +874,24 @@ export const server = createServer(async (req, res) => {
     }
     if (path === '/api/bookings/cancellation-email' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка писем недоступна. Для помощи свяжитесь с организатором.')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      if (limited('cancellation-email-ip', ip, 6, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
+      const ip = requestIp(req)
       const { eventId, bookingId, email, trap } = (await body(req, 4096)) || {}
       if (trap) return send(res, 200, { ok: true })
-      const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
-      if (typeof eventId !== 'string' || typeof bookingId !== 'string' || normalizedEmail.length > 254 ||
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return fail(res, 400, 'Проверьте адрес электронной почты. Введите его в формате name@example.ru.')
-      if (limited('cancellation-email-address', normalizedEmail, 3, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
-      const row = db.prepare('SELECT value FROM reservations WHERE id=? AND event_id=?').get(bookingId, eventId)
-      const record = row && JSON.parse(row.value)
-      const event = record && ticketEvent(eventId)
-      if (!event || record.emailVerified === false || !record.places.length || record.email?.trim().toLowerCase() !== normalizedEmail) return send(res, 200, { ok: true })
-      const access = createBookingLink(event, bookingId, Date.now() + CANCELLATION_LINK_TTL)
-      try {
-        await sendCancellationMail(normalizedEmail, event, access.link)
-      } catch (error) {
-        db.prepare('DELETE FROM booking_links WHERE token_hash=?').run(tokenHash(access.token))
-        logMailFailure('cancellation_link', error, correlationId)
-      }
+      const address = normalizeMailbox(email)
+      if (typeof eventId !== 'string' || !eventId || eventId.length > 200 ||
+          typeof bookingId !== 'string' || !bookingId || bookingId.length > 200 || !address)
+        return fail(res, 400, 'Проверьте адрес электронной почты. Введите его в формате name@example.ru.')
+      const retryAfter = transaction(() => {
+        const wait = consumeMailQuotas([
+          ['cancellation-email-ip', ip, 6, 1800000],
+          ['cancellation-email-address', address, 3, 1800000],
+          ['cancellation-email-global', 'all', 120, 1800000],
+        ])
+        if (!wait) db.prepare('INSERT INTO cancellation_mail_jobs VALUES (?,?,?,?,?)')
+          .run(correlationId, eventId, bookingId, cancellationMailboxHash(address), Date.now())
+        return wait
+      })
+      if (retryAfter) return mailThrottled(res, retryAfter)
       return send(res, 200, { ok: true })
     }
     if (path === '/api/tickets/recovery' && ['POST', 'PATCH'].includes(req.method)) {
@@ -861,9 +905,9 @@ export const server = createServer(async (req, res) => {
         const resending = requestId !== undefined
         if (resending && (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(requestId)))
           return fail(res, 410, 'Код больше не действует. Запросите новый.')
-        const address = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
+        const address = normalizeMailbox(input.email)
         if (!resending) {
-          if (!validRecoveryMailbox(address))
+          if (!address)
             return fail(res, 400, 'Проверьте адрес электронной почты.')
           if (typeof eventId !== 'string' || !publishedEvent(eventId)) return fail(res, 404, 'Событие недоступно.')
         }
@@ -874,22 +918,21 @@ export const server = createServer(async (req, res) => {
           if (resending && !previous) return { expired: true }
           if (previous?.resend_after > now) return { wait: Math.ceil((previous.resend_after - now) / 1000) }
           const email = previous?.email ?? address
-          if (!validRecoveryMailbox(email)) return { expired: true }
+          if (!normalizeMailbox(email)) return { expired: true }
           const limits = [
             ['recovery-code-ip', ip, 6, 1800000],
             ['recovery-code-address', email, 3, 1800000],
             ['recovery-code-cooldown', email, 1, 60000],
             ['recovery-code-global', 'all', 300, 1800000],
           ]
-          const wait = Math.max(...limits.map(args => rateLimitWait(...args)))
+          const wait = consumeMailQuotas(limits)
           if (wait) return { wait }
-          for (const args of limits) consumeRateLimit(...args)
           const lease = now + 60000
           if (previous) db.prepare('UPDATE recovery_challenges SET resend_after=? WHERE token_hash=?').run(lease, hash)
           return { email, previous, lease }
         })
         if (delivery.expired) return fail(res, 410, 'Код больше не действует. Запросите новый.')
-        if (delivery.wait) return send(res, 429, { error: 'Слишком много запросов. Повторите позже.', retryAfter: delivery.wait })
+        if (delivery.wait) return mailThrottled(res, delivery.wait)
         const { email, previous, lease } = delivery
         let code, digest
         do {
@@ -942,7 +985,6 @@ export const server = createServer(async (req, res) => {
       return send(res, 200, { ok: true, bookings: result })
     }
     if (path === '/api/tickets/email' && req.method === 'POST') {
-      if (!mailEnabled) return fail(res, 503, 'Отправка писем недоступна. Для помощи свяжитесь с организатором.')
       return fail(res, 410, 'Откройте раздел «Мои приглашения» на странице события и подтвердите почту.')
     }
     if (path === '/api/tickets/claim' && req.method === 'POST') {
@@ -1045,14 +1087,15 @@ export const server = createServer(async (req, res) => {
       const row = db.prepare('SELECT value FROM reservations WHERE event_id=? AND id=?').get(eventId, reservationId)
       const record = row && JSON.parse(row.value)
       const event = ticketEvent(eventId)
-      if (!record || !event || !record.email) return fail(res, 404, 'У этого оформления нет адреса почты или приглашения уже недоступны.')
+      const address = normalizeMailbox(record?.email)
+      if (!record || !event || !address) return fail(res, 404, 'У этого оформления нет адреса почты или приглашения уже недоступны.')
       if (record.emailVerified === false) return fail(res, 409, 'Зритель ещё не подтвердил адрес электронной почты.')
       if (db.prepare('SELECT 1 FROM checkout_mail_jobs WHERE reservation_id=?').get(reservationId))
         return fail(res, 409, 'Письмо уже отправляется. Обновите список через несколько минут.')
       let entries = []
       try {
         entries = issueInvitations(event, record)
-        await sendTicketMail(record.email, entries)
+        await sendTicketMail(address, entries)
         setMailStatus(eventId, reservationId, 'sent')
         return send(res, 200, { ok: true })
       } catch (error) {
@@ -1078,6 +1121,7 @@ export const server = createServer(async (req, res) => {
         validatePublishedLayouts(data.workspace)
         validateBackupPlaces(data.workspace, data.bookings, data.blocks)
         db.prepare('DELETE FROM checkout_mail_jobs').run()
+        db.prepare('DELETE FROM cancellation_mail_jobs').run()
         db.prepare('DELETE FROM reservations').run()
         db.prepare('DELETE FROM blocks').run()
         db.prepare('DELETE FROM ticket_links').run()
@@ -1110,14 +1154,16 @@ export const server = createServer(async (req, res) => {
 }).listen(port, '0.0.0.0', logStarted)
 
 if (mailEnabled) {
-  let processing = false
-  const queueTimer = setInterval(async () => {
-    if (processing) return
-    processing = true
-    try { await processCheckoutMailQueue() }
-    catch (error) { logRequestFailure(error, randomUUID()) }
-    finally { processing = false }
-  }, 1000)
-  queueTimer.unref()
-  server.once('close', () => clearInterval(queueTimer))
+  for (const processQueue of [processCheckoutMailQueue, processCancellationMailQueue]) {
+    let processing = false
+    const timer = setInterval(async () => {
+      if (processing) return
+      processing = true
+      try { await processQueue() }
+      catch (error) { logRequestFailure(error, randomUUID()) }
+      finally { processing = false }
+    }, 1000)
+    timer.unref()
+    server.once('close', () => clearInterval(timer))
+  }
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { registerHooks } from 'node:module'
 import { getEventStatus } from '../dist/assets/event-status.js'
 
@@ -71,6 +72,14 @@ const start = data => request('/api/bookings', 'POST', data).then(result => resu
 const action = (data, name, extra = {}) => request('/api/bookings/checkout', 'POST', {
   id: data.ticket.id, token: data.ticket.emailVerificationToken, action: name, ...extra,
 }).then(result => result.body)
+async function cancellationTokenFor(email) {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const message = mail.cancellations.findLast(entry => entry.email === email)
+    if (message) return new URLSearchParams(new URL(message.link).hash.slice(1)).get('token')
+    await sleep(50)
+  }
+  assert.fail('Timed out waiting for the synthetic cancellation email')
+}
 const codeFor = data => mail.codes.findLast(entry => entry.email === data.ticket.email).code
 const seats = () => request('/api/public/seats?event=' + event.id, 'GET').then(result => result.body)
 async function recoverBookings(email) {
@@ -131,7 +140,7 @@ assert.equal((await recoverBookings(current.ticket.email))[0].places.length, 4)
 assert.equal((await request('/api/bookings/cancellation-email', 'POST', {
   eventId: event.id, bookingId: current.ticket.id, email: current.ticket.email,
 })).status, 200)
-const manageToken = new URLSearchParams(new URL(mail.cancellations.at(-1).link).hash.slice(1)).get('token')
+const manageToken = await cancellationTokenFor(current.ticket.email)
 const cancelled = await request('/api/bookings/manage', 'DELETE', { token: manageToken, seats: [places[0]] })
 assert.equal(cancelled.body.places.length, 3)
 assert.deepEqual(cancelled.body.cancelled.map(place => place.id), [places[0]])
@@ -175,7 +184,7 @@ assert.equal((await recoverBookings('legacy@example.test'))[0].id, legacyId)
 assert.equal((await request('/api/bookings/cancellation-email', 'POST', {
   eventId: event.id, bookingId: legacyId, email: 'legacy@example.test',
 })).status, 200)
-const legacyToken = new URLSearchParams(new URL(mail.cancellations.at(-1).link).hash.slice(1)).get('token')
+const legacyToken = await cancellationTokenFor('legacy@example.test')
 assert.deepEqual((await request('/api/bookings/manage', 'DELETE', {
   token: legacyToken, seats: [legacySeat.id],
 })).body.cancelled.map(place => place.id), [legacySeat.id])

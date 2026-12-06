@@ -29,6 +29,7 @@ jobs:
           - integration
           - logging
           - mail
+          - mail-policy
           - mail-restart
           - recovery
     defaults:

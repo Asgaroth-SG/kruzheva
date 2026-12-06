@@ -4,6 +4,7 @@ import sharp from 'sharp'
 import { create as readFont } from 'fontkit'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { MailCompositionError } from './logger.mjs'
+import { normalizeMailbox } from './mailbox.mjs'
 
 const host = process.env.SMTP_HOST?.trim()
 const tlsServername = process.env.SMTP_TLS_SERVERNAME?.trim() || host
@@ -444,25 +445,36 @@ export async function sendCancellationMail(recipient, event, link) {
   await transport.sendMail(message)
 }
 
-export async function sendSupportMail({ name, email, message, page, reference }) {
-  if (!transport) throw new Error('SMTP не настроен')
-  const recipient = process.env.SUPPORT_TO_EMAIL?.trim() || fromEmail
-  if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw new MailCompositionError()
-  await transport.sendMail({
+export function buildSupportMail({ name, email, message, page, reference }, recipient = process.env.SUPPORT_TO_EMAIL?.trim() || fromEmail) {
+  const organizer = normalizeMailbox(recipient)
+  const sender = normalizeMailbox(email)
+  if (!organizer || !sender) throw new MailCompositionError()
+  return {
     from: { name: fromName, address: fromEmail },
-    to: recipient,
-    replyTo: { name, address: email },
+    to: [{ address: organizer }],
+    replyTo: { name, address: sender },
     subject: `Обращение ${reference} — Кружева`,
-    text: `Номер обращения: ${reference}\nИмя: ${name}\nПочта: ${email}\nСтраница: ${page}\n\nСообщение:\n${message}`,
-  })
+    text: `Номер обращения: ${reference}\nИмя: ${name}\nПочта: ${sender}\nСтраница: ${page}\n\nСообщение:\n${message}`,
+  }
 }
 
-export async function sendSupportConfirmation({ name, email, reference }) {
-  if (!transport) throw new Error('SMTP не настроен')
-  await transport.sendMail({
+export function buildSupportConfirmation({ name, email, reference }) {
+  const recipient = normalizeMailbox(email)
+  if (!recipient) throw new MailCompositionError()
+  return {
     from: { name: fromName, address: fromEmail },
-    to: email,
+    to: [{ address: recipient }],
     subject: `Обращение ${reference} получено — Кружева`,
     text: `Здравствуйте, ${name}.\n\nОбращение № ${reference} получено. Сохраните этот номер, чтобы при необходимости уточнить статус. Организатор сможет ответить на этот адрес.\n\nЕсли вы не отправляли обращение, просто проигнорируйте это письмо.`,
-  })
+  }
+}
+
+export async function sendSupportMail(details) {
+  if (!transport) throw new Error('SMTP не настроен')
+  await transport.sendMail(buildSupportMail(details))
+}
+
+export async function sendSupportConfirmation(details) {
+  if (!transport) throw new Error('SMTP не настроен')
+  await transport.sendMail(buildSupportConfirmation(details))
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import nodemailer from 'nodemailer'
 import { simpleParser } from 'mailparser'
 import sharp from 'sharp'
-import { buildEmailVerificationMail, buildTicketMail } from './mailer.mjs'
+import { buildEmailVerificationMail, buildTicketMail, buildSupportMail, buildSupportConfirmation } from './mailer.mjs'
 
 const bookingId = 'A1B2C3D4E5F60708'
 const records = [7, 8].map((number, index) => ({
@@ -79,4 +79,15 @@ for (const options of [{ purpose: 'checkout' }, undefined]) {
     }
   }
 }
+const support = { name: 'Анна', email: '  ANNA+TEST@EXAMPLE.TEST  ', reference: 'TEST-1', message: 'Тест', page: '/' }
+const letters = [
+  [buildSupportMail(support, 'organizer@example.test'), 'organizer@example.test'],
+  [buildSupportConfirmation(support), 'anna+test@example.test'],
+]
+for (const [letter, address] of letters) {
+  const { envelope, message } = await transport.sendMail({ ...letter, from: 'test@example.test' })
+  assert.deepEqual(envelope.to, [address])
+  assert.deepEqual((await simpleParser(message)).to.value.map(entry => entry.address), [address])
+}
+assert.throws(() => buildSupportConfirmation({ ...support, email: 'a@example.test,b@example.test' }))
 console.log('Mail composition check passed')

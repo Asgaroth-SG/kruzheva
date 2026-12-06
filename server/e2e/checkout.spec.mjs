@@ -17,7 +17,7 @@ const contentTypes = {
 const eventId = 'test-01-event'
 const seatId = 'P-1-1'
 const email = 'checkout@example.test'
-const mail = globalThis.test01Mail = { codes: [], tickets: [] }
+const mail = globalThis.test01Mail = { codes: [], tickets: [], cancellations: [] }
 let front, api, database, origin
 
 test.beforeAll(async () => {
@@ -59,7 +59,7 @@ test.beforeAll(async () => {
       mail.tickets.push({ email, entries })
       if (mail.failFor === email) throw Error('Synthetic SMTP failure')
     }
-    export async function sendCancellationMail() {}
+    export async function sendCancellationMail(email, event, link) { mail.cancellations.push({ email, link }) }
     export async function sendSupportMail() {}
     export async function sendSupportConfirmation() {}
   `)
@@ -203,6 +203,16 @@ test('Зритель видит повторную отправку и прин�
     database.prepare('UPDATE checkout_mail_jobs SET next_at=0 WHERE reservation_id=?').run(bookingId)
     await expect(page.locator('#ticket-mail-status')).toContainText('Почтовый сервер принял письмо', { timeout: 9000 })
     expect(mail.tickets.filter(message => message.email === recipient)).toHaveLength(2)
+    await page.locator('.close-dialog').click()
+    await page.locator('#open-saved-tickets').click()
+    await page.getByRole('button', { name: 'Отменить приглашение', exact: true }).click()
+    await page.locator('#recover-email').fill(recipient)
+    await page.getByRole('button', { name: 'Отправить ссылку' }).click()
+    await expect(page.locator('#saved-tickets-title')).toHaveText('Проверьте электронную почту')
+    await expect.poll(() => mail.cancellations.filter(message => message.email === recipient).length).toBe(1)
+    await page.goto(mail.cancellations.find(message => message.email === recipient).link)
+    await page.getByRole('button', { name: 'Подтвердить отмену', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Приглашение отменено', exact: true })).toBeVisible()
   } finally { mail.failFor = undefined }
 })
 
