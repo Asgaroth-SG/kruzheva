@@ -3,13 +3,14 @@ import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { registerHooks } from 'node:module'
+import { Server } from 'node:net'
 import { getEventStatus } from '../dist/assets/event-status.js'
 import { invitationQrPayload, seatInvitations } from '../dist/assets/seat-invitation.js'
 
-const origin = 'http://127.0.0.1:' + (process.env.CHECKOUT_TEST_PORT || '39872')
+const siteOrigin = 'http://127.0.0.1'
 Object.assign(process.env, {
-  PORT: new URL(origin).port,
-  SITE_ORIGIN: origin,
+  PORT: '0',
+  SITE_ORIGIN: siteOrigin,
   ADMIN_PASSWORD: 'checkout-test-password',
   DB_PATH: ':memory:',
   EVENT_TIME_ZONE: 'Europe/Ulyanovsk',
@@ -32,15 +33,30 @@ registerHooks({
     return specifier === './mailer.mjs' ? { url: stub, shortCircuit: true } : next(specifier, context)
   },
 })
-const { database, server } = await import('./index.mjs')
+const listen = Server.prototype.listen
+let fixture
+Server.prototype.listen = function(port, host, listening) {
+  assert.equal(port, 0)
+  assert.equal(host, '0.0.0.0')
+  return listen.call(this, 0, '127.0.0.1', listening)
+}
+try {
+  fixture = await import('./index.mjs')
+} finally {
+  Server.prototype.listen = listen
+}
+const { database, server } = fixture
 if (!server.listening) await once(server, 'listening')
+const address = server.address()
+assert.equal(address.address, '127.0.0.1')
+const origin = siteOrigin + ':' + address.port
 
 let cookie
 async function request(path, method, data, admin = false) {
   const response = await fetch(origin + path, {
     method,
     headers: {
-      Origin: origin,
+      Origin: siteOrigin,
       ...(data && { 'Content-Type': 'application/json' }),
       ...(admin && { Cookie: cookie }),
     },
