@@ -8,11 +8,11 @@
   <script>try{const choice=localStorage.getItem('kruzheva-admin-theme');document.documentElement.dataset.adminTheme=choice|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.adminTheme='light'}</script>
   <title>Организатор — Кружева</title>
   <link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
-  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=ux-02"></script>
+  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=book-02"></script>
   <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
   <link rel="modulepreload" crossorigin href="./assets/browser-BeMEBtOm.js">
   <link rel="modulepreload" crossorigin href="./assets/ui-CaFGTS1W.js">
-  <link rel="modulepreload" crossorigin href="./assets/demo-events-flow-v3.js">
+  <link rel="modulepreload" crossorigin href="./assets/demo-events-flow-v3.js?v=book-02">
   <link rel="modulepreload" crossorigin href="./assets/event-appearance-UDOGnf7O.js">
   <link rel="stylesheet" crossorigin href="./assets/admin-D96hCvfK.css">
   <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
@@ -285,6 +285,17 @@
     <span class="system-message-icon" aria-hidden="true">!</span>
     <h2 id="import-backup-title">Импортировать данные из JSON?</h2>
     <p id="import-backup-copy">Импорт заменит текущие события, площадки, брони и блокировки мест данными из файла. Если есть действующие приглашения или удержания мест, импорт будет отклонён.</p>
+    <p id="import-backup-date"></p>
+    <table aria-label="Что заменит импорт">
+      <thead><tr><th scope="col">Данные</th><th scope="col">Сейчас</th><th scope="col">После импорта</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">События</th><td id="import-before-events"></td><td id="import-after-events"></td></tr>
+        <tr><th scope="row">Площадки</th><td id="import-before-venues"></td><td id="import-after-venues"></td></tr>
+        <tr><th scope="row">Брони</th><td id="import-before-bookings"></td><td id="import-after-bookings"></td></tr>
+        <tr><th scope="row">Места в бронях</th><td id="import-before-seats"></td><td id="import-after-seats"></td></tr>
+        <tr><th scope="row">Закрытые места</th><td id="import-before-blocks"></td><td id="import-after-blocks"></td></tr>
+      </tbody>
+    </table>
     <p id="import-backup-links">Ранее отправленные ссылки на приглашения и отмену не восстанавливаются из JSON. Для полного восстановления используйте архив базы SQLite.</p>
     <form method="dialog"><button class="button button-quiet" value="back" autofocus>Назад</button><button class="button button-primary" value="import">Импортировать JSON</button></form>
   </dialog>

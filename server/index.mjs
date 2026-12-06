@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import sharp from 'sharp'
 import { eventFontData, eventPosterData, vkContactUrl } from '../dist/assets/event-content-policy.js'
-import { createHash, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -627,17 +627,59 @@ function validatePublishedLayouts(workspace, current) {
 }
 
 function validateBackupPlaces(workspace, bookings, blocks) {
-  const published = new Map(workspace.events.filter(event => event.published).map(event => [event.id, seatMap(event.published.venue)]))
-  for (const [recordsByEvent, isBooking] of [[bookings, true], [blocks, false]]) {
-    for (const [id, records] of Object.entries(recordsByEvent)) {
-      const seats = published.get(id)
-      if (!Array.isArray(records) || records.some(record => {
-        if (!record || typeof record.id !== 'string') return true
+  const events = new Map(workspace.events.map(event => [event.id, event.published ? seatMap(event.published.venue) : null]))
+  const bookingIds = new Set()
+  const usedByEvent = new Map()
+  const count = { bookings: 0, seats: 0, blocks: 0 }
+  for (const [groups, isBooking] of [[bookings, true], [blocks, false]]) {
+    for (const [id, records] of Object.entries(groups)) {
+      const seats = events.get(id)
+      const used = usedByEvent.get(id) || new Set()
+      usedByEvent.set(id, used)
+      if (!events.has(id) || !Array.isArray(records) || records.some(record => {
+        if (!record || typeof record.id !== 'string' || !record.id) return true
+        if (isBooking && bookingIds.has(record.id)) return true
+        if (isBooking) bookingIds.add(record.id)
         const places = isBooking ? record.places : [record]
-        return !Array.isArray(places) || places.some(place => !sameSeat(place, seats?.get(place?.id)))
-      })) throw new PublicHttpError(400, 'В резервной копии есть места, не соответствующие опубликованной схеме.')
+        if (!Array.isArray(places) || !places.length || places.length > 4) return true
+        for (const place of places) {
+          if (!sameSeat(place, seats?.get(place?.id)) || used.has(place.id)) return true
+          used.add(place.id)
+        }
+        if (isBooking) { count.bookings++; count.seats += places.length }
+        else count.blocks++
+        return false
+      })) throw new PublicHttpError(400, 'В JSON есть повторяющиеся или некорректные места и брони.')
     }
   }
+  return count
+}
+
+const importPreviewKey = randomBytes(32)
+const importPreviewTtl = 5 * 60_000
+const importConflict = {
+  code: 'HALL_IMPORT_CONFLICT',
+  error: 'Импорт не выполнен: есть оформленные приглашения или удерживаемые места. Используйте отдельную пустую базу для восстановления.',
+}
+const importPreviewRequired = {
+  code: 'IMPORT_PREVIEW_REQUIRED',
+  error: 'Подтверждение устарело или данные изменились. Обновите кабинет, выберите JSON заново и проверьте изменения.',
+}
+function importStateFingerprint(revision) {
+  const digest = createHash('sha256').update(String(revision))
+  for (const { event_id, seat_id, value } of db.prepare('SELECT event_id, seat_id, value FROM blocks ORDER BY event_id, seat_id').iterate()) {
+    digest.update(JSON.stringify([event_id, seat_id, value]) + '\n')
+  }
+  return digest.digest('hex')
+}
+const importPreviewMac = (session, expires, fileDigest, stateDigest) => createHmac('sha256', importPreviewKey)
+  .update(JSON.stringify([session, expires, fileDigest, stateDigest])).digest('hex')
+function matchesImportPreview(token, session, fileDigest, stateDigest, now) {
+  if (typeof token !== 'string' || !/^\d{13}\.[a-f0-9]{64}$/.test(token)) return false
+  const [expires, signature] = token.split('.')
+  if (Number(expires) <= now) return false
+  const expected = importPreviewMac(session, Number(expires), fileDigest, stateDigest)
+  return timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(expected, 'hex'))
 }
 
 function publicState(params) {
@@ -1189,12 +1231,33 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/admin/import' && req.method === 'POST') {
       const data = await body(req, workspaceBodyLimit)
       await validateWorkspace(data.workspace)
-      if (!data.bookings || !data.blocks || typeof data.bookings !== 'object' || typeof data.blocks !== 'object') return fail(res, 400, 'Некорректная резервная копия.')
-      const imported = transaction(() => {
+      const dictionary = value => Boolean(value && typeof value === 'object' && !Array.isArray(value))
+      if (!dictionary(data.bookings) || !dictionary(data.blocks)) return fail(res, 400, 'Некорректный файл JSON.')
+      const preview = url.searchParams.get('preview') === '1'
+      const fileDigest = createHash('sha256').update(JSON.stringify([data.format, data.exportedAt, data.workspace, data.bookings, data.blocks])).digest('hex')
+      if (!authenticated(req)) return fail(res, 401, 'Войдите в кабинет организатора.')
+      const session = sessionToken(req)
+      const outcome = transaction(() => {
+        const now = Date.now()
         if (db.prepare('SELECT 1 FROM reservations LIMIT 1').get() ||
-            db.prepare('SELECT 1 FROM seat_holds WHERE expires_at>? LIMIT 1').get(Date.now())) return false
+            db.prepare('SELECT 1 FROM seat_holds WHERE expires_at>? LIMIT 1').get(now)) return importConflict
         validatePublishedLayouts(data.workspace)
-        validateBackupPlaces(data.workspace, data.bookings, data.blocks)
+        const imported = validateBackupPlaces(data.workspace, data.bookings, data.blocks)
+        const current = readWorkspace()
+        const stateDigest = importStateFingerprint(current.revision)
+        if (preview) {
+          const expires = now + importPreviewTtl
+          const token = expires + '.' + importPreviewMac(session, expires, fileDigest, stateDigest)
+          return {
+            token,
+            before: {
+              events: current.workspace.events.length, venues: current.workspace.venues.length,
+              bookings: 0, seats: 0, blocks: db.prepare('SELECT count(*) AS count FROM blocks').get().count,
+            },
+            after: { events: data.workspace.events.length, venues: data.workspace.venues.length, ...imported },
+          }
+        }
+        if (!matchesImportPreview(data.previewToken, session, fileDigest, stateDigest, now)) return importPreviewRequired
         db.prepare('DELETE FROM checkout_mail_jobs').run()
         db.prepare('DELETE FROM cancellation_mail_jobs').run()
         db.prepare('DELETE FROM reservations').run()
@@ -1206,14 +1269,12 @@ export const server = createServer(async (req, res) => {
         const blockInsert = db.prepare('INSERT INTO blocks (event_id,seat_id,value) VALUES (?,?,?)')
         for (const [eventId, records] of Object.entries(data.bookings)) for (const record of records) bookingInsert.run(record.id, eventId, JSON.stringify(record))
         for (const [eventId, records] of Object.entries(data.blocks)) for (const record of records) blockInsert.run(eventId, record.id, JSON.stringify(record))
-        const revision = readWorkspace().revision + 1
+        const revision = current.revision + 1
         db.prepare('UPDATE workspace SET revision=?, value=? WHERE id=1').run(revision, JSON.stringify(data.workspace))
-        return true
+        return null
       })
-      if (!imported) return send(res, 409, {
-        code: 'HALL_IMPORT_CONFLICT', error: 'Импорт не выполнен: есть оформленные приглашения или удерживаемые места. Используйте отдельную пустую базу для восстановления.',
-      })
-      return send(res, 200, adminState())
+      if (outcome?.code) return send(res, 409, outcome)
+      return send(res, 200, outcome || adminState())
     }
     return fail(res, 404, 'Не найдено.')
   } catch (error) {

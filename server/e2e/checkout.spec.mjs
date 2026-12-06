@@ -98,6 +98,48 @@ test.afterAll(async () => {
   database?.close()
 })
 
+test('Импорт JSON показывает изменения до записи и позволяет отказаться', async ({ page }) => {
+  const state = () => database.prepare('SELECT value,revision FROM workspace WHERE id=1').get()
+  const original = state()
+  const workspace = JSON.parse(original.value)
+  workspace.events[0].title = 'Концерт из проверенного JSON'
+  const backup = { format: 'kruzheva-backup-v1', workspace, bookings: {}, blocks: {} }
+  const file = (data) => ({ name: 'test-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) })
+  try {
+    await page.setViewportSize({ width: 320, height: 740 })
+    await page.goto(origin + '/admin.html')
+    await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
+    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await expect(page.locator('#admin-logout')).toBeVisible()
+    const upload = page.locator('#import-backup')
+    const dialog = page.getByRole('dialog', { name: 'Импортировать данные из JSON?' })
+    await upload.setInputFiles(file(backup))
+    await expect(dialog.getByRole('table', { name: 'Что заменит импорт' })).toBeVisible()
+    await expect(dialog.locator('#import-backup-date')).toHaveText('В файле не указана дата экспорта.')
+    await expect(dialog.locator('#import-before-events')).toHaveText('1')
+    await expect(dialog.locator('#import-after-bookings')).toHaveText('0')
+    await expect(dialog.getByRole('button', { name: 'Назад' })).toBeFocused()
+    const box = await dialog.boundingBox()
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(320)
+    expect(state()).toEqual(original)
+    await dialog.getByRole('button', { name: 'Назад' }).click()
+    await expect(dialog).toBeHidden()
+    expect(state()).toEqual(original)
+    await upload.setInputFiles(file({ ...backup, blocks: null }))
+    await expect(page.locator('#admin-status')).toContainText('Этот файл не подходит')
+    await expect(dialog).toBeHidden()
+    expect(state()).toEqual(original)
+    await upload.setInputFiles(file({ ...backup, exportedAt: '2026-12-01T10:00:00.000Z' }))
+    await expect(dialog.locator('#import-backup-date')).toContainText('Дата экспорта:')
+    await dialog.getByRole('button', { name: 'Импортировать JSON' }).click()
+    await expect.poll(() => state().revision).toBe(original.revision + 1)
+    expect(JSON.parse(state().value).events[0].title).toBe('Концерт из проверенного JSON')
+  } finally {
+    database.prepare('UPDATE workspace SET value=?,revision=? WHERE id=1').run(original.value, original.revision)
+  }
+})
+
 test('Зритель оформляет и отменяет электронное приглашение', async ({ context, page }) => {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
