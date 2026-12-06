@@ -28,7 +28,7 @@ async function initializePublicPage() {
         finishPageLoading();
       }
     }
-    await import("./booking-flow-v3.js?v=order-cap");
+    await import("./booking-flow-v3.js?v=plain-seat-limit");
     hall.hidden = false;
   }
 }
