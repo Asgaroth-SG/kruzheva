@@ -31,3 +31,19 @@ export function serializeReservationsCsv(eventTitle, reservations) {
   }
   return '\uFEFF' + rows.join('\r\n')
 }
+
+const entryOrder = new Intl.Collator('ru', { numeric: true })
+
+export function serializeEntryListCsv(reservations) {
+  const places = reservations.flatMap(booking => {
+    const individual = booking.email && booking.emailVerified !== false
+    return booking.places.map((place, index) => {
+      const ordinal = booking.seatOrdinals?.[place.id] ?? index + 1
+      return [individual ? booking.id + '-' + ordinal : booking.id, place.section, place.row, place.number]
+    })
+  })
+  places.sort((a, b) => entryOrder.compare(a[1], b[1]) || entryOrder.compare(a[2], b[2]) ||
+    entryOrder.compare(a[3], b[3]) || entryOrder.compare(a[0], b[0]))
+  const rows = [csvRow(['Номер приглашения', 'Сектор', 'Ряд', 'Место']), ...places.map(row => csvRow(row))]
+  return '\uFEFF' + rows.join('\r\n')
+}

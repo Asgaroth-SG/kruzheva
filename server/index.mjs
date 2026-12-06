@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_EVENT_TIME_ZONE, eventEndError, getBookingDeadline, getEventStatus, getEventTiming } from '../dist/assets/event-status.js'
 import { mailEnabled, sendTicketMail, sendSupportMail, sendSupportConfirmation, sendCancellationMail, sendEmailVerificationCode } from './mailer.mjs'
 import { normalizeMailbox } from './mailbox.mjs'
+import { serializeEntryListCsv } from '../dist/assets/reservations-csv.js'
 import { logMailFailure, logRequestFailure, logStarted } from './logger.mjs'
 import { compareLayouts, publishedLayoutIsValid, sameSeat, seatMap } from './hall-layout.mjs'
 
@@ -1141,6 +1142,15 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/admin/venue' && req.method === 'GET') {
       const venue = readWorkspace().workspace.venues.find((item) => item.id === url.searchParams.get('venue'))
       return venue ? send(res, 200, { venue }) : fail(res, 404, 'Площадка не найдена.')
+    }
+    if (path === '/api/admin/entry-list' && req.method === 'GET') {
+      const eventId = url.searchParams.get('event')
+      if (!publishedEvent(eventId)) return fail(res, 404, 'Опубликованный концерт не найден.')
+      const csv = serializeEntryListCsv(rowsByEvent('reservations', eventId))
+      return res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+        'Content-Disposition': 'attachment; filename="entry-list.csv"', 'X-Content-Type-Options': 'nosniff',
+      }).end(csv)
     }
     if (path === '/api/admin/state' && req.method === 'GET') return send(res, 200, adminState())
     if (path === '/api/admin/occupancy' && req.method === 'GET') return send(res, 200, { reservations: allByEvent('reservations'), blocks: allByEvent('blocks') })

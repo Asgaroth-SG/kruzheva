@@ -1007,6 +1007,13 @@ test('QR оставшегося места совпадает после час�
   expect(cancellation.ok()).toBe(true)
   expect((await cancellation.json()).cancelled.map(place => place.id)).toEqual([seatIds[0]])
   expect((await post('/api/tickets/claim', { token: removed.token })).status()).toBe(404)
+  const login = await post('/api/login', { password: 'test-01-local-fixture' })
+  expect(login.ok()).toBe(true)
+  const entryList = await context.request.get(origin + '/api/admin/entry-list?event=' + eventId)
+  expect(entryList.ok()).toBe(true)
+  const text = await entryList.text()
+  expect(text).toContain('"' + remaining.record.id + '";"Партер";"3";"5"')
+  expect(text).not.toContain('"' + removed.record.id + '"')
 
   // Simulate recovery on an empty browser, not a local copy with the original number.
   await page.evaluate(() => localStorage.clear())
@@ -1028,4 +1035,68 @@ test('QR оставшегося места совпадает после час�
   await expect(qr).toBeVisible()
   await expect(number).toHaveText('№ ' + remaining.record.id)
   expect((await qr.evaluate(canvas => canvas.toDataURL())) === originalImage).toBe(true)
+})
+
+test('организатор скачивает свежий список на вход по выбранному концерту без контактов', async ({ context, page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const seed = database.prepare('INSERT INTO reservations (id,event_id,value) VALUES (?,?,?)')
+  const drop = database.prepare('DELETE FROM reservations WHERE id=?')
+  const getWorkspace = database.prepare('SELECT value FROM workspace WHERE id=1')
+  const setWorkspace = database.prepare('UPDATE workspace SET value=? WHERE id=1')
+  const previous = getWorkspace.get().value
+  const workspace = JSON.parse(previous)
+  const secondId = 'entry-list-other-event'
+  const original = workspace.events.find(event => event.id === eventId)
+  workspace.events.push({ ...original, id: secondId,
+    published: { ...original.published, id: secondId, title: 'Другой концерт для списка' } })
+  const place = number => ({ id: 'P-2-' + number, section: 'Партер', row: 2, number })
+  const online = 'entry-online-test', manual = 'entry-manual-test', other = 'entry-other-test'
+  try {
+    setWorkspace.run(JSON.stringify(workspace))
+    seed.run(online, eventId, JSON.stringify({
+      id: online, guest: 'Синтетическое Имя', phone: '+79001234567', email: 'entry-list@example.test',
+      token: 'fixture-secret', seatOrdinals: { 'P-2-1': 2, 'P-2-2': 4 }, places: [place(1), place(2)],
+    }))
+    seed.run(manual, eventId, JSON.stringify({ id: manual, guest: 'Ручное Приглашение', places: [place(3)] }))
+    seed.run(other, secondId, JSON.stringify({ id: other, guest: 'Другое Событие', places: [place(4)] }))
+    const path = origin + '/api/admin/entry-list?event='
+    expect((await request.get(path + eventId)).status()).toBe(401)
+    const login = await context.request.post(origin + '/api/login', {
+      data: { password: 'test-01-local-fixture' }, headers: { Origin: origin },
+    })
+    expect(login.ok()).toBe(true)
+    expect((await context.request.get(path + 'missing')).status()).toBe(404)
+    const full = await context.request.get(path + eventId)
+    expect(full.headers()['cache-control']).toBe('no-store')
+    expect(await full.text()).toContain('"entry-online-test-2";"Партер";"2";"1"')
+    await page.goto(origin + '/admin.html')
+    await page.getByRole('button', { name: 'Приглашения', exact: true }).click()
+    await page.locator('#reservation-event').selectOption(eventId)
+    await page.locator('#reservation-search').fill('нет совпадений')
+    const button = page.getByRole('button', { name: 'Скачать список для входа' })
+    const fetchCsv = async () => {
+      const fetched = page.waitForEvent('download')
+      await button.click()
+      const download = await fetched
+      expect(download.suggestedFilename()).toMatch(/^Вход-.*\.csv$/)
+      return readFile(await download.path(), 'utf8')
+    }
+    const change = database.prepare('UPDATE reservations SET value=? WHERE id=?')
+    const booking = JSON.parse(database.prepare('SELECT value FROM reservations WHERE id=?').get(online).value)
+    change.run(JSON.stringify({ ...booking, places: [place(2)] }), online)
+    const csv = await fetchCsv()
+    expect(csv).toContain('"Номер приглашения";"Сектор";"Ряд";"Место"')
+    expect(csv).toContain('"entry-online-test-4";"Партер";"2";"2"')
+    expect(csv).toContain('"entry-manual-test";"Партер";"2";"3"')
+    expect(csv).not.toMatch(/entry-online-test-2|entry-other-test|Синтетическое|Ручное|@|79001234567|fixture-secret/)
+    await page.locator('#reservation-event').selectOption(secondId)
+    expect((await fetchCsv()).trim().split('\r\n').slice(1)).toEqual(['"entry-other-test";"Партер";"2";"4"'])
+    // A block or a pending hold is not a reservation. An empty event still exports the column names.
+    drop.run(other)
+    const empty = await fetchCsv()
+    expect(empty.trim()).toBe('"Номер приглашения";"Сектор";"Ряд";"Место"')
+  } finally {
+    for (const id of [online, manual, other]) drop.run(id)
+    setWorkspace.run(previous)
+  }
 })

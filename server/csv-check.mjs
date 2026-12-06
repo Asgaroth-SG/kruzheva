@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { serializeReservationsCsv } from '../dist/assets/reservations-csv.js'
+import { serializeEntryListCsv, serializeReservationsCsv } from '../dist/assets/reservations-csv.js'
 
 // Read quoted cells independently of the exporter; a bare separator or newline is only valid outside a cell.
 function parse(csv) {
@@ -92,3 +92,22 @@ assert.equal(parse(serializeReservationsCsv(' =1+1', [bookings[0]]))[1][0], "' =
 assert.deepEqual(bookings, before)
 assert.doesNotMatch(csv, /internal-(?:token|password|code|key|seat)-test/)
 console.log('CSV serialization checks passed')
+
+const entryHeader = ['Номер приглашения', 'Сектор', 'Ряд', 'Место']
+assert.deepEqual(parse(serializeEntryListCsv([])), [entryHeader])
+const online = {
+  ...bookings[0], id: 'TESTBOOKING', places: [
+    { id: 'p-3-10', section: 'Партер', row: 3, number: 10 },
+    { id: 'p-3-2', section: 'Партер', row: 3, number: 2 },
+  ], seatOrdinals: { 'p-3-2': 4, 'p-3-10': 3 },
+}
+const manual = { ...bookings[0], id: '0001234567', emailVerified: false,
+  places: [{ section: 'Балкон', row: '02', number: 1 }] }
+const entryList = serializeEntryListCsv([online, manual])
+assert.deepEqual(parse(entryList), [
+  entryHeader, ["'0001234567", 'Балкон', "'02", '1'],
+  ['TESTBOOKING-4', 'Партер', '3', '2'], ['TESTBOOKING-3', 'Партер', '3', '10'],
+])
+assert.doesNotMatch(entryList, /Иванова|guest@example|\+7 |internal-/)
+assert.equal(parse(serializeEntryListCsv([{ id: 'TESTMANUAL', places: [{ section: ' ＝1+1', row: 1, number: 1 }] }]))[1][1], "' ＝1+1")
+console.log('Entry list CSV checks passed')
