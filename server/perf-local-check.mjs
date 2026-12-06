@@ -5,7 +5,8 @@ import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { Server } from 'node:net'
 import { isAbsolute, join } from 'node:path'
-import { readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -16,7 +17,7 @@ const sections = ['A','B','C','D'].map(key => ({ key, name: key, rows: 15, width
 const layout = JSON.stringify([fixtureHall, sections.map(({ key, name, rows, width }) =>
   [key, name, [rows, width, null]])])
 
-async function serveFixture(channel) {
+async function serveFixture(channel, diskDirectory) {
   // Replace the module before loading the app, so a real SMTP transport is never created.
   const mailbox = globalThis.perfFixtureMailbox = { codes: new Map(), tickets: [] }
   const inMemoryMailer = 'data:text/javascript,' + encodeURIComponent([
@@ -34,7 +35,7 @@ async function serveFixture(channel) {
     },
   })
   Object.assign(process.env, {
-    PORT: '0', DB_PATH: ':memory:', SITE_ORIGIN: fixtureOrigin,
+    PORT: '0', DB_PATH: diskDirectory ? join(diskDirectory, 'fixture.sqlite') : ':memory:', SITE_ORIGIN: fixtureOrigin,
     SMTP_ENABLED: 'false', ADMIN_PASSWORD: 'local-perf-fixture-only',
   })
   const originalListen = Server.prototype.listen
@@ -170,8 +171,10 @@ async function checkCheckout(origin, exchange, stage) {
   })
 }
 
-async function runBenchmark() {
-  const child = fork(new URL(import.meta.url), [], { execArgv: [] })
+async function runBenchmark({ directory, run = runStages } = {}) {
+  const child = fork(new URL(import.meta.url), directory ? ['--cohort-worker'] : [], {
+    execArgv: [], ...(directory ? { env: { ...process.env, PERF_CONTROL_DIR: directory } } : {}),
+  })
   const finished = once(child, 'exit')
   const watchdog = setTimeout(() => child.kill('SIGKILL'), 75000)
   const receive = async command => {
@@ -183,12 +186,40 @@ async function runBenchmark() {
     ])
   }
   try {
-    await runStages(receive)
+    await run(receive)
   } finally {
     if (child.connected) child.send('stop')
     const [code] = await finished
     clearTimeout(watchdog)
     if (code !== 0) process.exitCode = 1
+  }
+}
+
+async function runCohorts() {
+  const { withLocalProxy, cohortTimings } = await import('./perf-cohort-fixture.mjs')
+  for (const mode of ['together', 'staggered']) {
+    const directory = await mkdtemp(join(tmpdir(), 'kruzheva-cohort-'))
+    try {
+      await runBenchmark({ directory, run: async receive => {
+        const { port } = await receive()
+        await withLocalProxy(port, directory, async origin => {
+          for (let i=0; i<10; i++) await requestFixture(origin, i % 2)
+          await receive('start')
+          const stats = await cohortTimings(mode, kind => requestFixture(origin, kind),
+            () => checkCheckout(origin, receive, 1))
+          const health = await receive('finish')
+          const [hall, seats] = stats.report.map(samples => ({
+            ok: samples.length,
+            responseP95Ms: percentile(samples.map(s => s.latencyMs), .95),
+            scheduledP95Ms: percentile(samples.map(s => s.fromScheduledMs), .95),
+          }))
+          const { report, ...summary } = stats
+          console.log(JSON.stringify({ ...summary, hall, seats, ...health }))
+          if (stats.errors || !stats.checkoutResult.ok || hall.ok + seats.ok !== stats.planned)
+            process.exitCode = 1
+        })
+      } })
+    } finally { await rm(directory, { recursive: true, force: true }) }
   }
 }
 
@@ -325,13 +356,14 @@ async function runSplitBenchmark() {
 }
 
 const mode = process.argv[2]
-if (process.send && !mode) await serveFixture({
+if (process.send && (!mode || mode === '--cohort-worker')) await serveFixture({
   send: value => process.send(value),
   onClose: callback => process.once('disconnect', callback),
   onMessage: callback => process.on('message', callback),
   close: () => { if (process.connected) process.disconnect() },
-})
+}, mode === '--cohort-worker' ? await controlLocation() : undefined)
 else if (mode === '--fixture-server') await serveSplitFixture()
 else if (mode === '--fixture-client') await runSplitBenchmark()
+else if (mode === '--cohorts') await runCohorts()
 else if (!mode) await runBenchmark()
 else throw Error('Use no options or an isolated fixture mode')
