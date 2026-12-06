@@ -151,3 +151,27 @@ test('Зритель оформляет и отменяет электронно
     expect(errors).toEqual([])
   })
 })
+
+test('Справка открывает контакты выбранного концерта', async ({ page }) => {
+  const saved = database.prepare('SELECT value FROM workspace WHERE id=1').get().value
+  const workspace = JSON.parse(saved)
+  const first = workspace.events[0]
+  const secondId = 'test-02-event'
+  const venue = { ...first.published.venue, id: 'test-02-hall', name: 'Второй зал', address: 'Тестовая улица, 2' }
+  const published = { ...first.published, id: secondId, title: 'Второй концерт', venue, contacts: { phone: '+79991234567' } }
+  workspace.venues.push(venue)
+  workspace.events.push({ ...first, id: secondId, published })
+  const save = database.prepare('UPDATE workspace SET value=? WHERE id=1')
+  save.run(JSON.stringify(workspace))
+  try {
+    await page.goto(origin + '/hall.html?event=' + secondId)
+    await page.getByRole('button', { name: 'Открыть помощь' }).click()
+    await expect(page.locator('.support-chat-fallback a')).toHaveAttribute('href', origin + '/contacts.html?event=' + secondId)
+    await page.getByRole('button', { name: 'Не приходит код подтверждения' }).click()
+    await page.getByRole('link', { name: 'Открыть контакты' }).click()
+    await expect(page).toHaveURL(origin + '/contacts.html?event=' + secondId)
+    await expect(page.locator('#contact-title')).toHaveText('Второй зал')
+    await expect(page.locator('#contact-address')).toHaveText('Тестовая улица, 2')
+    await expect(page.locator('#contact-phone-link')).toHaveAttribute('href', 'tel:+79991234567')
+  } finally { save.run(saved) }
+})
