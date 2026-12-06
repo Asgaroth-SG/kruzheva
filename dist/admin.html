@@ -8,7 +8,7 @@
   <script>try{const choice=localStorage.getItem('kruzheva-admin-theme');document.documentElement.dataset.adminTheme=choice|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.adminTheme='light'}</script>
   <title>Организатор — Кружева</title>
   <link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
-  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=book-02"></script>
+  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=ux-02"></script>
   <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
   <link rel="modulepreload" crossorigin href="./assets/browser-BeMEBtOm.js">
   <link rel="modulepreload" crossorigin href="./assets/ui-CaFGTS1W.js">
@@ -241,6 +241,15 @@
       <p>Страница зрителя станет доступна по ссылке. Выбор события для главной страницы останется прежним. Управляйте им отдельно через «Показать на главной».</p>
       <div id="publish-summary"></div>
       <form method="dialog"><button class="button button-quiet" value="back">Вернуться к настройкам</button><button class="button button-primary" value="publish">Опубликовать по ссылке</button></form>
+    </dialog>
+    <dialog id="revision-conflict-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="revision-conflict-title" aria-describedby="revision-conflict-copy">
+      <h2 id="revision-conflict-title">В другой вкладке уже сохранили изменения</h2>
+      <p id="revision-conflict-copy">В этой вкладке ваш черновик не потерян, но на сервер не записан. Скопируйте нужный текст перед обновлением страницы. Фото, шрифт и настройки оформления перенесите отдельно.</p>
+      <label class="field">Текст вашего черновика<textarea id="revision-conflict-text" rows="6" readonly></textarea></label>
+      <form method="dialog">
+        <button class="button button-quiet" id="revision-conflict-select" type="button">Выделить текст</button>
+        <button class="button button-primary" value="back" autofocus>Вернуться к черновику</button>
+      </form>
     </dialog>
     <dialog id="delete-venue-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="delete-venue-title">
       <span class="system-message-icon" aria-hidden="true">!</span>

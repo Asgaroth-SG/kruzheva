@@ -1113,7 +1113,10 @@ export const server = createServer(async (req, res) => {
         db.prepare('UPDATE workspace SET revision=?, value=? WHERE id=1').run(current.revision + 1, JSON.stringify(data.workspace))
         return { revision: current.revision + 1, workspace: data.workspace }
       })
-      if (!result) return fail(res, 409, 'Данные изменились в другой вкладке. Обновите страницу.')
+      if (!result) return send(res, 409, {
+        code: 'WORKSPACE_REVISION_CONFLICT',
+        error: 'Данные изменились в другой вкладке. Скопируйте несохранённые правки перед обновлением.',
+      })
       return send(res, result.code ? 409 : 200, result)
     }
     if (path === '/api/admin/blocks' && req.method === 'POST') {

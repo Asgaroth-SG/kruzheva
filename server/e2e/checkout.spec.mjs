@@ -361,3 +361,40 @@ test('Кабинет сохраняет контакты ВКонтакте и �
     await expect(page.locator('#contact-venue-vk-link')).toHaveAttribute('href', '#')
   } finally { reset.run(value, revision) }
 })
+
+test('При конфликте между вкладками можно скопировать черновик, не перезаписывая новую версию', async ({ context, page }) => {
+  const { value, revision } = database.prepare('SELECT value,revision FROM workspace WHERE id=1').get()
+  const reset = database.prepare('UPDATE workspace SET value=?, revision=? WHERE id=1')
+  const second = await context.newPage()
+  const admin = origin + '/admin.html'
+  const title = '#event-form [name=title]'
+  const description = '#event-form [name=description]'
+  const save = page => page.getByRole('button', { name: 'Сохранить черновик', exact: true })
+  try {
+    await page.goto(admin)
+    await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
+    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await expect(page.locator('#admin-logout')).toBeVisible()
+    await second.goto(admin)
+    await expect(second.locator('#admin-logout')).toBeVisible()
+    for (const tab of [page, second]) await tab.locator('button[data-panel=events]').click()
+    await second.locator(title).fill('Событие из второй вкладки')
+    await second.locator(description).fill('Описание, которое надо перенести.')
+    await page.locator(title).fill('Событие из первой вкладки')
+    const firstSave = page.waitForResponse(response => response.url().endsWith('/api/admin/workspace') && response.request().method() === 'PUT')
+    await save(page).click()
+    expect((await firstSave).status()).toBe(200)
+    await save(second).click()
+    const dialog = second.getByRole('dialog', { name: 'В другой вкладке уже сохранили изменения' })
+    await expect(dialog).toBeVisible()
+    const text = dialog.getByLabel('Текст вашего черновика')
+    await expect(text).toHaveValue(/Событие из второй вкладки[\s\S]*Описание, которое надо перенести/)
+    await dialog.getByRole('button', { name: 'Выделить текст' }).click()
+    expect(await text.evaluate(el => el.selectionEnd - el.selectionStart)).toBeGreaterThan(30)
+    await dialog.getByRole('button', { name: 'Вернуться к черновику' }).click()
+    await expect(second.locator(description)).toHaveValue('Описание, которое надо перенести.')
+    const actual = database.prepare('SELECT value,revision FROM workspace WHERE id=1').get()
+    expect(actual.revision).toBe(revision + 1)
+    expect(JSON.parse(actual.value).events[0].title).toBe('Событие из первой вкладки')
+  } finally { await second.close(); reset.run(value, revision) }
+})
