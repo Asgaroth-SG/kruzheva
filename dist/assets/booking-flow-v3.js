@@ -800,8 +800,9 @@ _.addEventListener("submit", async event => {
       invitationEmail.openRecovery({ ...result, email }, async bookings => {
         const merged = new Map(x.map(ticket => [ticket.id, ticket]));
         for (const ticket of bookings) merged.set(ticket.id, ticket);
-        x = [...merged.values()].slice(0, 40);
-        try { localStorage.setItem(rt, JSON.stringify(x)); } catch {}
+        x = [...merged.values()];
+        // Show the full verified result; limit what this device retains after leaving the page.
+        try { localStorage.setItem(rt, JSON.stringify(x.slice(0, 40))); } catch {}
         await renderSavedBookings();
         if (!k.open) return;
         k.close();

@@ -28,7 +28,7 @@ async function initializePublicPage() {
         finishPageLoading();
       }
     }
-    await import("./booking-flow-v3.js?v=mail-02");
+    await import("./booking-flow-v3.js?v=book-04");
     hall.hidden = false;
   }
 }

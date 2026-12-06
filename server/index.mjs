@@ -19,6 +19,13 @@ new Intl.DateTimeFormat('en', { timeZone: eventTimeZone })
 const passwordSalt = randomBytes(32)
 const passwordHash = scryptSync(password, passwordSalt, 32)
 const sessions = new Map()
+const adminSessionSeconds = 12 * 60 * 60
+const adminSessionCap = 256
+const sessionToken = req => /(?:^|;\s*)kruzheva_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1]
+const sessionCookie = (token, maxAge) => `kruzheva_session=${token}; HttpOnly; SameSite=Strict; Path=/api; Max-Age=${maxAge}${siteOrigin.startsWith('https:') ? '; Secure' : ''}`
+function pruneSessions(now) {
+  for (const [token, expiry] of sessions) if (expiry <= now) sessions.delete(token)
+}
 
 mkdirSync(dirname(databasePath), { recursive: true })
 const db = new DatabaseSync(databasePath)
@@ -228,9 +235,9 @@ async function body(req, maxBytes = 25_000_000) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { throw new PublicHttpError(400, 'Некорректный JSON.') }
 }
 function authenticated(req) {
-  const token = /(?:^|;\s*)kruzheva_session=([^;]+)/.exec(req.headers.cookie || '')?.[1]
+  const token = sessionToken(req)
   const expiry = token && sessions.get(token)
-  if (!expiry || expiry < Date.now()) { if (token) sessions.delete(token); return false }
+  if (!expiry || expiry <= Date.now()) { if (token) sessions.delete(token); return false }
   return true
 }
 let rateLimitChecks = 0
@@ -683,13 +690,18 @@ export const server = createServer(async (req, res) => {
       if (!timingSafeEqual(digest, passwordHash)) return fail(res, 401, 'Пароль не подошёл. Проверьте раскладку и попробуйте ещё раз.')
       clearLimit('login', ip)
       const token = randomBytes(32).toString('hex')
-      sessions.set(token, Date.now() + 12 * 60 * 60 * 1000)
-      return send(res, 200, { ok: true }, { 'Set-Cookie': `kruzheva_session=${token}; HttpOnly; SameSite=Strict; Path=/api; Max-Age=43200${siteOrigin.startsWith('https:') ? '; Secure' : ''}` })
+      const now = Date.now()
+      pruneSessions(now)
+      const previous = sessionToken(req)
+      if (previous) sessions.delete(previous)
+      if (sessions.size >= adminSessionCap) sessions.delete(sessions.keys().next().value)
+      sessions.set(token, now + adminSessionSeconds * 1000)
+      return send(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(token, adminSessionSeconds) })
     }
     if (path === '/api/logout' && req.method === 'POST') {
-      const token = /(?:^|;\s*)kruzheva_session=([^;]+)/.exec(req.headers.cookie || '')?.[1]
+      const token = sessionToken(req)
       if (token) sessions.delete(token)
-      return send(res, 200, { ok: true }, { 'Set-Cookie': `kruzheva_session=; HttpOnly; SameSite=Strict; Path=/api; Max-Age=0${siteOrigin.startsWith('https:') ? '; Secure' : ''}` })
+      return send(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) })
     }
     if (path === '/api/bookings' && req.method === 'POST') {
       const ip = requestIp(req)
@@ -973,10 +985,9 @@ export const server = createServer(async (req, res) => {
           return 400
         }
         db.prepare('DELETE FROM recovery_challenges WHERE token_hash=?').run(hash)
-        return db.prepare('SELECT value FROM reservations WHERE event_id=?').all(challenge.event_id)
+        return db.prepare('SELECT value FROM reservations WHERE event_id=? ORDER BY id').all(challenge.event_id)
           .map(row => JSON.parse(row.value))
           .filter(record => record.emailVerified !== false && record.email?.trim().toLowerCase() === challenge.email && record.places?.length)
-          .slice(0, 10)
           .map(({ id, guest, places, seatOrdinals }) => ({ id, guest, places, ...(seatOrdinals ? { seatOrdinals } : {}) }))
       })
       if (result === 410) return fail(res, 410, 'Код больше не действует. Запросите новый.')
@@ -1152,6 +1163,10 @@ export const server = createServer(async (req, res) => {
     return fail(res, 500, 'Сервис временно недоступен. Попробуйте позже.')
   }
 }).listen(port, '0.0.0.0', logStarted)
+
+const sessionSweep = setInterval(() => pruneSessions(Date.now()), 60_000)
+sessionSweep.unref()
+server.once('close', () => clearInterval(sessionSweep))
 
 if (mailEnabled) {
   for (const processQueue of [processCheckoutMailQueue, processCancellationMailQueue]) {

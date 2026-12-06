@@ -1,0 +1,20 @@
+# The API image only needs the runtime files below. Do not send live data,
+# credentials, repository metadata or arbitrary local files to the builder.
+**
+!server/
+server/**
+!server/package.json
+!server/package-lock.json
+!server/Dockerfile
+!server/index.mjs
+!server/mailer.mjs
+!server/logger.mjs
+!server/start.mjs
+!server/hall-layout.mjs
+!server/mailbox.mjs
+!dist/
+dist/**
+!dist/assets/
+dist/assets/**
+!dist/assets/event-status.js
+!dist/assets/*.woff2

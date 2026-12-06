@@ -216,6 +216,49 @@ test('Зритель видит повторную отправку и прин�
   } finally { mail.failFor = undefined }
 })
 
+test('После подтверждения почты виден весь список активных броней', async ({ context, page }) => {
+  const recipient = 'history@example.test'
+  const historicalEvent = 'recovery-history-event'
+  const saved = database.prepare('SELECT value FROM workspace WHERE id=1').get().value
+  const workspace = JSON.parse(saved)
+  const template = workspace.events[0]
+  const historicalVenue = { ...template.published.venue, id: 'recovery-history-hall',
+    sections: [{ key: 'P', name: 'Партер', rows: 8, width: 8, aisle: false }] }
+  const published = { ...template.published, id: historicalEvent, venue: historicalVenue }
+  workspace.events.push({ ...template, id: historicalEvent, venueId: historicalVenue.id, published })
+  workspace.venues.push(historicalVenue)
+  const save = database.prepare('UPDATE workspace SET value=? WHERE id=1')
+  const insert = database.prepare('INSERT INTO reservations (id,event_id,value) VALUES (?,?,?)')
+  save.run(JSON.stringify(workspace))
+  try {
+    for (let n = 0; n < 43; n++) {
+      const row = Math.floor(n / 8) + 1
+      const number = n % 8 + 1
+      const id = 'history-' + String(n + 1).padStart(2, '0')
+      insert.run(id, historicalEvent, JSON.stringify({
+        id, guest: 'Зритель ' + (n + 1), email: recipient, emailVerified: true,
+        places: [{ id: 'P-' + row + '-' + number, section: 'Партер', row, number }],
+      }))
+    }
+    await context.route('**/*', route =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    await page.goto(origin + '/hall.html?event=' + historicalEvent)
+    await page.locator('#open-saved-tickets').click()
+    await page.locator('#recover-email').fill(recipient)
+    await page.locator('#recover-ticket-form button[type=submit]').click()
+    const code = page.getByRole('textbox', { name: 'Код из письма', exact: true })
+    await expect(code).toBeVisible()
+    await code.fill(mail.codes.find(message => message.email === recipient).code)
+    await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click()
+    const results = page.locator('#saved-tickets-list')
+    await expect(results.locator('.saved-ticket')).toHaveCount(43)
+    await expect(results.getByText('Зритель 43', { exact: true })).toBeVisible()
+  } finally {
+    database.prepare('DELETE FROM reservations WHERE event_id=?').run(historicalEvent)
+    save.run(saved)
+  }
+})
+
 test('Справка открывает контакты выбранного концерта', async ({ page }) => {
   const saved = database.prepare('SELECT value FROM workspace WHERE id=1').get().value
   const workspace = JSON.parse(saved)

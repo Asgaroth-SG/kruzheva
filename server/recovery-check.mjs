@@ -89,11 +89,26 @@ try {
     if (ids.length) assert.deepEqual(bookings.find(item => item.id === 'remaining').places, retained)
   }
 
+  advance(1800001)
+  const many = email('many')
+  const ids = Array.from({ length: 43 }, (_, i) => 'booking-' + String(i).padStart(2, '0'))
+  for (const [i, id] of ids.entries()) reserve(id, 'concert', many, [{ id: 'TEST-' + i }])
+  reserve('all-cancelled-many', 'concert', many, [])
+  reserve('unverified-many', 'concert', many, retained, false)
+  reserve('other-event-many', 'other', many, retained)
+  const complete = await start(many)
+  assert.equal(complete.status, 200)
+  const allBookings = await confirm(complete.body.requestId, lastCode(many))
+  assert.equal(allBookings.status, 200)
+  assert.deepEqual(allBookings.body.bookings.map(booking => booking.id), ids)
+  assert.equal(allBookings.body.bookings[0].email, undefined)
+  advance(1800001)
   const address = email('pending')
   reserve('remove-before-confirm', 'concert', address, retained)
   const pending = await start(address)
   database.prepare('DELETE FROM reservations WHERE id=?').run('remove-before-confirm')
   assert.deepEqual((await confirm(pending.body.requestId, lastCode(address))).body.bookings, [])
+  for (let n = 0; n < 4; n++) assert.equal((await start(email('ip-fill-' + n))).status, 200)
   const expiry = await start(email('expire'))
   assert.equal((await start(email('over-ip-limit'))).status, 429)
   advance(600001)
@@ -146,7 +161,34 @@ try {
   assert.equal((await start(email('global-limit'), '192.0.2.3')).status, 429)
   assert.equal(mail.codes.length, beforeGlobalLimit)
 
-  console.log('Recovery privacy checks passed')
+  async function admin(path, method = 'GET', cookie) {
+    return fetch(origin + path, { method,
+      headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}),
+        ...(path === '/api/login' ? { 'Content-Type': 'application/json' } : {}) },
+      ...(path === '/api/login' ? { body: JSON.stringify({ password: process.env.ADMIN_PASSWORD }) } : {}),
+    })
+  }
+  async function login(cookie) {
+    const response = await admin('/api/login', 'POST', cookie)
+    assert.equal(response.status, 200)
+    const header = response.headers.get('set-cookie')
+    assert.match(header, /HttpOnly; SameSite=Strict; Path=\/api; Max-Age=43200/)
+    return header.split(';')[0]
+  }
+  const firstSession = await login()
+  assert.equal((await admin('/api/admin/state', 'GET', firstSession)).status, 200)
+  const replacementSession = await login(firstSession)
+  assert.notEqual(firstSession, replacementSession)
+  assert.equal((await admin('/api/admin/state', 'GET', firstSession)).status, 401)
+  assert.equal((await admin('/api/admin/state', 'GET', replacementSession)).status, 200)
+  advance(43200000)
+  assert.equal((await admin('/api/admin/state', 'GET', replacementSession)).status, 401)
+  const newSession = await login()
+  const loggedOut = await admin('/api/logout', 'POST', newSession)
+  assert.equal(loggedOut.status, 200)
+  assert.match(loggedOut.headers.get('set-cookie'), /Max-Age=0/)
+  assert.equal((await admin('/api/admin/state', 'GET', newSession)).status, 401)
+  console.log('Recovery privacy, full list and organizer session checks passed')
 } finally {
   Date.now = realNow
   server.close()
