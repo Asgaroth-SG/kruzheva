@@ -7,3 +7,10 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
+
+@media (max-width: 440px) {
+  .admin .admin-top { gap: 8px; }
+  .admin .admin-brand { min-width: 0; }
+  .admin .admin-brand img { width: 52px; flex: none; }
+  .admin .admin-brand span { min-width: 0; overflow-wrap: anywhere; }
+}

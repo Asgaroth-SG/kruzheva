@@ -196,3 +196,22 @@ test('Справка открывает контакты выбранного к
   } finally { save.run(saved) }
 })
 
+for (const width of [320, 360, 390]) {
+  test('Нет горизонтальной прокрутки политики и кабинета при ' + width + ' px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const withinViewport = async () => await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+    await page.goto(origin + '/privacy.html')
+    await expect(page.getByRole('heading', { name: 'Политика конфиденциальности' })).toBeVisible()
+    expect(await withinViewport(), 'privacy page overflow').toBe(true)
+    await page.goto(origin + '/admin.html')
+    await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
+    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await expect(page.locator('#admin-logout')).toBeVisible()
+    for (const panel of ['overview', 'events', 'venues', 'reservations']) {
+      await page.locator('button[data-panel="' + panel + '"]').click()
+      expect(await withinViewport(), 'admin panel overflow: ' + panel).toBe(true)
+      const logout = await page.locator('#admin-logout').boundingBox()
+      expect(logout.x + logout.width).toBeLessThanOrEqual(width)
+    }
+  })
+}
