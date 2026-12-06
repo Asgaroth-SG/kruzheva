@@ -237,7 +237,75 @@ async function applyBlockSector() {
   }
 }
 
-function vt(){const e=[...a("#block-seats").querySelectorAll('button[aria-pressed="true"]')],n=e.filter(o=>o.dataset.state==="free").length,t=e.filter(o=>o.dataset.state==="blocked").length;a("#block-add").disabled=sectorBlockPending||!n,a("#block-add").textContent=n?"Закрыть места · "+n:"Закрыть места",a("#block-remove").disabled=sectorBlockPending||!t,a("#block-remove").textContent=t?"Открыть места · "+t:"Открыть места",a("#block-clear").disabled=!e.length,a("#block-select-row").disabled=!a("#block-seats").querySelector('[data-state="free"]')}function Fe(e,n){n?P.add(e.dataset.seat):P.delete(e.dataset.seat),e.setAttribute("aria-pressed",String(n)),vt()}function De(){$&&($=void 0,setTimeout(()=>{Te=!1},0))}function ne(e="none"){const n=q.value,t=g.events.find(c=>c.id===n)?.published,o=a("#block-section"),s=a("#block-row");He!==n&&(He=n,P.clear(),e="event");const r=t?.venue.sections||[],u=e==="event"?"":o.value;o.replaceChildren(new Option("Выберите сектор",""),...r.map(c=>new Option(c.name,c.key))),r.some(c=>c.key===u)&&(o.value=u),o.disabled=!t;const l=r.find(c=>c.key===o.value),v=l?blockRows(l):[],w=["event","section"].includes(e)?"":s.value;s.replaceChildren(new Option("Выберите ряд",""),...v.map(c=>new Option("Ряд "+c.label,String(c.label)))),v.some(c=>String(c.label)===w)&&(s.value=w),s.disabled=!l;const b=v.find(c=>String(c.label)===s.value),p=new Set(t?Y(t.id).flatMap(c=>c.places.map(y=>y.id)):[]),M=t?pe(t.id):[],S=new Map(M.map(c=>[c.id,c]));for(const c of P)p.has(c)&&P.delete(c);a("#blocked-count").textContent=String(M.length),Pe=new Map;const D=b?blockRowPlaces(l,b).map(be=>{const {number:V,id:C}=be;Pe.set(C,be);const G=p.has(C)?"taken":S.has(C)?"blocked":"free",B=k("button","block-seat",String(V));return B.type="button",B.dataset.seat=C,B.dataset.state=G,B.disabled=G==="taken",G==="blocked"&&S.get(C).reason&&(B.title=S.get(C).reason),B.setAttribute("aria-label","Место "+V+(G==="taken"?" · занято":G==="blocked"?" · недоступно"+(S.get(C).reason?": "+S.get(C).reason:""):" · свободно")),B.setAttribute("aria-pressed",String(P.has(C))),B.addEventListener("click",()=>{Te||Fe(B,!P.has(C))}),B}):[];a("#block-seats").replaceChildren(...D),e!=="none"&&P.clear();for(const c of D)c.setAttribute("aria-pressed",String(P.has(c.dataset.seat)));renderBlockSector(l&&sectorBlockState(t,l));vt()}async function Ge(e=!1){const n=g.events.find(s=>s.id===q.value)?.published;if(!n)return;const t=[...P].filter(s=>[...a("#block-seats").children].find(u=>u.dataset.seat===s)?.dataset.state===(e?"blocked":"free"));if(!t.length)return;const o=a("#block-error");o.textContent="";try{if(e)await Tt(n.id,t);else{const s=await Ut(n,t.map(r=>Pe.get(r)),a("#block-reason").value);if(s!=="saved")throw new Error(s==="layout"?"Схема изменилась. Обновите страницу.":"Некоторые места уже заняты. Обновите выбор.")}P.clear(),F(),L(e?"Места снова доступны зрителям.":"Места недоступны зрителям.")}catch(s){systemMessage(o,"error","Не удалось изменить доступность мест",s.message||systemCopy.reload),ne()}}async function nn(e){e.preventDefault();const n=e.currentTarget,t=g.events.find(v=>v.id===q.value),o=n.elements.seat.value,s=n.elements.guest.value.trim();if(!t?.published||!o||!s)return;const r=[...t.published.venue.sections].flatMap(v=>(v.rowLayout||Array.from({length:v.rows},(b,p)=>({label:p+1,groups:[v.width]}))).flatMap(b=>Array.from({length:b.groups.reduce((p,M)=>p+M,0)},(p,M)=>({id:v.key+"-"+b.label+"-"+(M+1),section:v.name,row:b.label,number:M+1})))).find(v=>v.id===o);if(!r)return;const u={id:[...crypto.getRandomValues(new Uint8Array(5))].map(v=>v.toString(16).padStart(2,"0")).join("").toUpperCase(),guest:s,places:[r]},l=n.querySelector("button");l.disabled=!0;try{const v=await Bt(t.published,u);if(v!=="saved")throw new Error(v==="closed"?eventStatusLabels["booking-closed"]:v==="taken"||v==="blocked"?"Это место занято или недоступно. Выберите другое.":"Схема обновилась. Перезагрузите страницу.");n.elements.guest.value="",n.elements.seat.value="",a("#manual-booking-error").textContent="",F(),L("Приглашение выдано.")}catch(v){systemMessage(a("#manual-booking-error"),"error","Не удалось выдать приглашение",v.message||systemCopy.reload),F()}finally{ue()}}let entryListPending = false;
+function vt(){const e=[...a("#block-seats").querySelectorAll('button[aria-pressed="true"]')],n=e.filter(o=>o.dataset.state==="free").length,t=e.filter(o=>o.dataset.state==="blocked").length;a("#block-add").disabled=sectorBlockPending||!n,a("#block-add").textContent=n?"Закрыть места · "+n:"Закрыть места",a("#block-remove").disabled=sectorBlockPending||!t,a("#block-remove").textContent=t?"Открыть места · "+t:"Открыть места",a("#block-clear").disabled=!e.length,a("#block-select-row").disabled=!a("#block-seats").querySelector('[data-state="free"]')}function Fe(e,n){n?P.add(e.dataset.seat):P.delete(e.dataset.seat),e.setAttribute("aria-pressed",String(n)),vt()}function De(){$&&($=void 0,setTimeout(()=>{Te=!1},0))}function renderManagedSeats(section, row, taken, blocked) {
+  const panel = a("#block-seats");
+  const current = [...panel.children];
+  const focused = document.activeElement;
+  const focusedIndex = current.indexOf(focused);
+  const old = new Map(current.map(button => [button.dataset.seat, button]));
+  Pe = new Map();
+  const next = section && row ? blockRowPlaces(section, row).map(place => {
+    const { id, number } = place;
+    Pe.set(id, place);
+    const state = taken.has(id) ? "taken" : blocked.has(id) ? "blocked" : "free";
+    const reason = state === "blocked" ? blocked.get(id).reason || "" : "";
+    const label = "Место " + number + (state === "taken" ? " · занято" :
+      state === "blocked" ? " · недоступно" + (reason ? ": " + reason : "") : " · свободно");
+    let button = old.get(id);
+    if (!button) {
+      button = k("button", "block-seat", String(number));
+      button.type = "button";
+      button.dataset.seat = id;
+      button.addEventListener("click", () => { if (!Te) Fe(button, !P.has(id)); });
+    }
+    if (button.dataset.state !== state) button.dataset.state = state;
+    if (button.disabled !== (state === "taken")) button.disabled = state === "taken";
+    if (reason && button.title !== reason) button.title = reason;
+    if (!reason && button.hasAttribute("title")) button.removeAttribute("title");
+    if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+    const pressed = String(P.has(id));
+    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+    return button;
+  }) : [];
+  if (current.length !== next.length || current.some((button, index) => button !== next[index])) {
+    panel.replaceChildren(...next);
+  }
+  if (focusedIndex >= 0 && (document.activeElement !== focused || focused.disabled)) {
+    const pivot = next.indexOf(focused);
+    const start = pivot >= 0 ? pivot + 1 : Math.min(focusedIndex, next.length);
+    const fallback = next.includes(focused) && !focused.disabled ? focused :
+      [...next.slice(start), ...next.slice(0, start)].find(button => !button.disabled) ||
+      [a("#block-row"), a("#block-section"), q].find(control => !control.disabled);
+    fallback?.focus({ preventScroll: true });
+  }
+}
+function ne(change = "none") {
+  const id = q.value;
+  const event = g.events.find(item => item.id === id)?.published;
+  const sectionSelect = a("#block-section"), rowSelect = a("#block-row");
+  if (He !== id) { He = id; change = "event"; }
+  if (change !== "none") P.clear();
+  const sections = event?.venue.sections || [];
+  const selectedSection = change === "event" ? "" : sectionSelect.value;
+  sectionSelect.replaceChildren(new Option("Выберите сектор", ""), ...sections.map(section => new Option(section.name, section.key)));
+  const section = sections.find(item => item.key === selectedSection);
+  if (section) sectionSelect.value = selectedSection;
+  sectionSelect.disabled = !event;
+  const rows = section ? blockRows(section) : [];
+  const selectedRow = ["event", "section"].includes(change) ? "" : rowSelect.value;
+  rowSelect.replaceChildren(new Option("Выберите ряд", ""), ...rows.map(row => new Option("Ряд " + row.label, String(row.label))));
+  const row = rows.find(item => String(item.label) === selectedRow);
+  if (row) rowSelect.value = selectedRow;
+  rowSelect.disabled = !section;
+  const taken = new Set(event ? Y(event.id).flatMap(booking => booking.places.map(place => place.id)) : []);
+  const blocks = event ? pe(event.id) : [];
+  for (const seat of P) if (taken.has(seat)) P.delete(seat);
+  a("#blocked-count").textContent = String(blocks.length);
+  renderManagedSeats(section, row, taken, new Map(blocks.map(place => [place.id, place])));
+  renderBlockSector(section && sectorBlockState(event, section));
+  vt();
+}
+async function Ge(e=!1){const n=g.events.find(s=>s.id===q.value)?.published;if(!n)return;const t=[...P].filter(s=>[...a("#block-seats").children].find(u=>u.dataset.seat===s)?.dataset.state===(e?"blocked":"free"));if(!t.length)return;const o=a("#block-error");o.textContent="";try{if(e)await Tt(n.id,t);else{const s=await Ut(n,t.map(r=>Pe.get(r)),a("#block-reason").value);if(s!=="saved")throw new Error(s==="layout"?"Схема изменилась. Обновите страницу.":"Некоторые места уже заняты. Обновите выбор.")}P.clear(),F(),L(e?"Места снова доступны зрителям.":"Места недоступны зрителям.")}catch(s){systemMessage(o,"error","Не удалось изменить доступность мест",s.message||systemCopy.reload),ne()}}async function nn(e){e.preventDefault();const n=e.currentTarget,t=g.events.find(v=>v.id===q.value),o=n.elements.seat.value,s=n.elements.guest.value.trim();if(!t?.published||!o||!s)return;const r=[...t.published.venue.sections].flatMap(v=>(v.rowLayout||Array.from({length:v.rows},(b,p)=>({label:p+1,groups:[v.width]}))).flatMap(b=>Array.from({length:b.groups.reduce((p,M)=>p+M,0)},(p,M)=>({id:v.key+"-"+b.label+"-"+(M+1),section:v.name,row:b.label,number:M+1})))).find(v=>v.id===o);if(!r)return;const u={id:[...crypto.getRandomValues(new Uint8Array(5))].map(v=>v.toString(16).padStart(2,"0")).join("").toUpperCase(),guest:s,places:[r]},l=n.querySelector("button");l.disabled=!0;try{const v=await Bt(t.published,u);if(v!=="saved")throw new Error(v==="closed"?eventStatusLabels["booking-closed"]:v==="taken"||v==="blocked"?"Это место занято или недоступно. Выберите другое.":"Схема обновилась. Перезагрузите страницу.");n.elements.guest.value="",n.elements.seat.value="",a("#manual-booking-error").textContent="",F(),L("Приглашение выдано.")}catch(v){systemMessage(a("#manual-booking-error"),"error","Не удалось выдать приглашение",v.message||systemCopy.reload),F()}finally{ue()}}let entryListPending = false;
 function updateEntryListButton() {
   a("#entry-list-actions").hidden = !oe();
   a("#download-entry-list").disabled = !q.value || entryListPending;

@@ -8,7 +8,7 @@
   <script src="./assets/admin-theme-init.js"></script>
   <title>Организатор — Кружева</title>
   <link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
-  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=entry-list"></script>
+  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=stable-managed-seats"></script>
   <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
   <link rel="modulepreload" crossorigin href="./assets/browser-BeMEBtOm.js">
   <link rel="modulepreload" crossorigin href="./assets/ui-CaFGTS1W.js">
@@ -182,6 +182,7 @@
         <button type="button" class="button button-quiet" id="venue-preview-toggle" aria-pressed="false">Показать весь зал</button>
         <div id="venue-live-preview" class="layout-preview" role="img" aria-label="Расположение кресел и проходов"></div>
         <p id="venue-preview-note" class="venue-preview-note" aria-live="polite"></p>
+        <p class="venue-preview-note">Здесь только схема зала. Занятость по концертам смотрите в разделе «Приглашения».</p>
         <a id="venue-preview-link" class="button button-quiet" href="./hall.html" target="_blank" rel="noopener">Открыть сохранённую схему</a>
       </aside>
     </section>
@@ -205,7 +206,7 @@
           <button type="button" class="button button-quiet" id="block-sector-remove" disabled>Открыть места в секторе</button>
         </div>
         <p class="block-help" id="block-sector-summary">Выберите сектор, чтобы управлять всеми его местами.</p>
-        <p class="block-help">Для отдельных мест выберите ряд. Зажмите левую кнопку мыши и проведите по местам. Красные места недоступны, серые заняты оформленными приглашениями.</p>
+        <p class="block-help">Для отдельных мест выберите ряд. Выделяйте места нажатием или клавишей пробела. Мышью можно провести по нескольким местам, удерживая левую кнопку. Красные места недоступны, серые заняты оформленными приглашениями.</p>
         <div class="block-toolbar"><button type="button" class="button button-quiet" id="block-select-row">Выбрать свободный ряд</button><button type="button" class="button button-quiet" id="block-clear">Снять выделение</button></div>
         <div id="block-seats" class="block-seats" role="group" aria-label="Места выбранного ряда"></div>
         <div class="block-actions"><button type="button" class="button button-primary" id="block-add" disabled>Закрыть места</button><button type="button" class="button button-quiet" id="block-remove" disabled>Открыть места</button></div>

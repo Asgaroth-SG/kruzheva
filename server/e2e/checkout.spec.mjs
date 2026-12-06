@@ -1100,3 +1100,48 @@ test('организатор скачивает свежий список на �
     setWorkspace.run(previous)
   }
 })
+
+test('обновление занятости не сбрасывает фокус в управлении местами', async ({ context, page }) => {
+  await page.addInitScript(() => {
+    const interval = window.setInterval.bind(window)
+    window.setInterval = (callback, ms, ...args) => interval(callback, ms === 15000 ? 400 : ms, ...args)
+  })
+  const post = (path, data, method = 'POST') => context.request.fetch(origin + path, {
+    method, data, headers: { Origin: origin },
+  })
+  const id = 'managed-focus-fixture'
+  const seatId = 'P-2-2'
+  const tick = () => page.waitForResponse(response => response.url().endsWith('/api/admin/occupancy') && response.ok())
+  try {
+    expect((await post('/api/login', { password: 'test-01-local-fixture' })).ok()).toBe(true)
+    await page.goto(origin + '/admin.html')
+    await page.getByRole('button', { name: 'Приглашения', exact: true }).click()
+    await page.locator('#reservation-event').selectOption(eventId)
+    await page.locator('.seat-blocking summary').click()
+    await page.locator('#block-section').selectOption('P')
+    await page.locator('#block-row').selectOption('2')
+    const seat = page.locator('#block-seats [data-seat="' + seatId + '"]')
+    await seat.focus()
+    await seat.press('Space')
+    await expect(seat).toHaveAttribute('aria-pressed', 'true')
+    await tick()
+    expect(await seat.evaluate(node => node === document.activeElement)).toBe(true)
+
+    const workspace = JSON.parse(database.prepare('SELECT value FROM workspace WHERE id=1').get().value)
+    const venue = workspace.events.find(event => event.id === eventId).published.venue
+    const layout = JSON.stringify([venue.id, venue.sections.map(section =>
+      [section.key, section.name, section.rowLayout || [section.rows, section.width, section.aisle]])])
+    const booking = await post('/api/bookings', { eventId, layout,
+      ticket: { id, guest: 'Проверочный Гость', places: [{ id: seatId }] } })
+    expect((await booking.json()).result).toBe('saved')
+    await expect(seat).toHaveAttribute('data-state', 'taken')
+    await expect(seat).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('#block-seats [data-seat="P-2-3"]')).toBeFocused()
+    const cancellation = await post('/api/admin/bookings', { eventId, reservationId: id }, 'DELETE')
+    expect(cancellation.ok()).toBe(true)
+    await expect(seat).toHaveAttribute('data-state', 'free')
+    await expect(page.locator('#block-seats [data-seat="P-2-3"]')).toBeFocused()
+  } finally {
+    database.prepare('DELETE FROM reservations WHERE id=?').run(id)
+  }
+})
