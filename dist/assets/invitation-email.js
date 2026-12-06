@@ -163,7 +163,7 @@ export function setupInvitationEmail(eventId) {
   function showCode() {
     setHeading('Введите код из письма', recovery ? 'ВОССТАНОВЛЕНИЕ ПРИГЛАШЕНИЙ'
       : continueCancellation ? cancellationLabel() : 'Подтверждение почты', 'keypad');
-    recipientLine.firstChild.textContent = checkout && !active.codeSent ? 'Электронная почта: ' : 'Код отправлен на ';
+    recipientLine.firstChild.textContent = checkout && !(active.codeMailAccepted ?? active.codeSent) ? 'Электронная почта: ' : 'Код отправлен на ';
     recipient.textContent = active.email;
     addressForm.hidden = true;
     codeForm.hidden = false;
@@ -178,7 +178,7 @@ export function setupInvitationEmail(eventId) {
     }
     active = { ...data, resendAfter: started + data.resendInMs };
     holdDeadline = started + data.remainingMs;
-    recipientLine.firstChild.textContent = data.codeSent ? 'Код отправлен на ' : 'Электронная почта: ';
+    recipientLine.firstChild.textContent = (data.codeMailAccepted ?? data.codeSent) ? 'Код отправлен на ' : 'Электронная почта: ';
     renderTimer();
   }
 

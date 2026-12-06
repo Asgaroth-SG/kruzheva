@@ -3,7 +3,7 @@ import { seatLocation } from "./invitation-design.js?v=ticket-png";
 import { openLocalInvitation } from "./invitation-navigation.js?v=manage-booking";
 import { invitationSeatLabel, seatInvitations } from "./seat-invitation.js";
 import { seatLabel } from "./seat-label.js";
-import { setupInvitationEmail } from "./invitation-email.js?v=sec-04";
+import { setupInvitationEmail } from "./invitation-email.js?v=mail-01";
 import { buildInvitationPdf } from "./invitation-pdf.js?v=2";
 import { watchEventStatus } from "./event-status.js";
 import { I as findPublishedEvent, j as refreshServerSeats } from "./demo-events-flow-v3.js";
@@ -59,6 +59,7 @@ let stopWatchingHallEvent;
 const checkoutKey = "kruzheva-checkout:" + a?.id;
 let checkoutAccess;
 let checkoutSeats = new Set();
+let mailStatusVersion = 0;
 
 const bookingClosedNotice = o("#booking-closed");
 const closedTicketsButton = o("#booking-closed-tickets");
@@ -113,9 +114,10 @@ function clearCheckout() {
 }
 
 function finishCheckout(data) {
+  const access = checkoutAccess;
   clearCheckout();
   if (data.result === "saved") {
-    const ticket = { ...data.ticket, emailSent: data.emailSent };
+    const ticket = { ...data.ticket, emailSent: data.emailSent, mailDelivery: data.mailDelivery };
     Wt(ticket);
     for (const place of ticket.places) {
       S.add(place.id);
@@ -123,6 +125,7 @@ function finishCheckout(data) {
       else if (L.has(place.id)) O(L.get(place.id));
     }
     Et(ticket);
+    if (access && data.mailDelivery === "pending") watchCheckoutMail(access, mailStatusVersion);
   } else {
     if (data.result === "closed" && !bookingClosed) renderHallStatus("booking-closed");
     invitationEmail.reset();
@@ -131,6 +134,36 @@ function finishCheckout(data) {
     if (!bookingClosed && !expiredDialog.open) expiredDialog.showModal();
   }
   Y(a.id).catch(() => {});
+}
+
+function renderCheckoutMail(status, delivery, sent) {
+  if (delivery === "pending") {
+    systemMessage(status, "info", "Отправляем письмо с приглашениями", "Приглашения уже доступны здесь. Если почтовый сервер не примет письмо, мы попробуем ещё раз.");
+  } else if (delivery === "accepted" || sent === true) {
+    systemMessage(status, "success", "Почтовый сервер принял письмо", "Проверьте входящие и папку «Спам». Приглашения также доступны в разделе «Мои приглашения» на этом устройстве.");
+  } else if (delivery === "failed" || (sent === false && A())) {
+    systemMessage(status, "warning", "Не удалось подтвердить отправку письма", "Приглашения доступны здесь. Чтобы запросить их повторно, в разделе «Мои приглашения» выберите «Найти приглашения по почте».");
+  } else {
+    systemMessage(status, "info", "Приглашения на этом устройстве", "Чтобы открыть их позже, перейдите в раздел «Мои приглашения».");
+  }
+}
+
+function watchCheckoutMail(access, version) {
+  const active = () => k.open && k.getAttribute("aria-labelledby") === "ticket-heading" && version === mailStatusVersion;
+  const poll = async () => {
+    if (!active()) return;
+    try {
+      const data = await checkoutAction(access, "status");
+      if (!active()) return;
+      if (data.result === "saved" && data.mailDelivery !== "pending") {
+        renderCheckoutMail(o("#ticket-mail-status"), data.mailDelivery, data.emailSent);
+        return;
+      }
+      if (data.result !== "saved") return;
+    } catch { /* Leave invitations available; a temporary connection error does not cancel them. */ }
+    if (active()) setTimeout(poll, 5000);
+  };
+  setTimeout(poll, 3000);
 }
 
 function showCheckout(data, access) {
@@ -386,6 +419,7 @@ k.addEventListener("close", () => {
   if (v) ot.reset();
 });
 const V=o("#guest-last-name"),D=o("#guest-first-name"),tt=o("#guest-middle-name"),G=o("#guest-phone"),H=o("#guest-email"),U=ot.querySelector('[type="submit"]');for(const t of[V,D,tt,G,H])t.addEventListener("input",()=>t.setCustomValidity(""));U.disabled=!1;function Kt(t,e){const n=[...crypto.getRandomValues(new Uint8Array(8))].map(s=>s.toString(16).padStart(2,"0")).join("").toUpperCase();return{id:n,guest:t,places:e}}function Wt(t){x=[{id:t.id,guest:t.guest,places:t.places.map(({id:n,section:s,row:i,number:c})=>({id:n,section:s,row:i,number:c}))},...x.filter(n=>n.id!==t.id)].slice(0,20);try{localStorage.setItem(rt,JSON.stringify(x));dispatchEvent(new Event("kruzheva:tickets-changed"))}catch{}}function Et(booking, invitations = seatInvitations(booking), fromSaved = false) {
+  mailStatusVersion += 1;
   v = booking;
   const heading = o("#ticket-heading");
   k.toggleAttribute("data-saved-invitations", fromSaved);
@@ -432,12 +466,8 @@ const V=o("#guest-last-name"),D=o("#guest-first-name"),tt=o("#guest-middle-name"
   const mailStatus = o("#ticket-mail-status");
   if (invitationEmail.prepare(booking.id, invitations.length, et()) || fromSaved) {
     mailStatus.hidden = true;
-  } else if (booking.emailSent === true) {
-    systemMessage(mailStatus, "success", "Письмо с приглашениями отправлено", "На этом устройстве они также доступны в разделе «Мои приглашения».");
-  } else if (booking.emailSent === false && A()) {
-    systemMessage(mailStatus, "warning", "Письмо с приглашениями не отправлено", "Приглашения доступны здесь. Чтобы отправить письмо ещё раз, в разделе «Мои приглашения» выберите «Найти приглашения по почте».");
   } else {
-    systemMessage(mailStatus, "info", "Приглашения на этом устройстве", "Чтобы открыть их позже, перейдите в раздел «Мои приглашения».");
+    renderCheckoutMail(mailStatus, booking.mailDelivery, booking.emailSent);
   }
   o("#ticket-save-error").hidden = true;
   st.hidden = true;

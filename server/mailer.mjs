@@ -350,7 +350,7 @@ export async function buildTicketMail(recipient, entries, recovery = false) {
   }
 }
 
-export async function sendTicketMail(recipient, entries, recovery = false) {
+export async function sendTicketMail(recipient, entries, recovery = false, { messageId } = {}) {
   if (!transport) throw new Error('SMTP не настроен')
   let message
   try {
@@ -358,7 +358,7 @@ export async function sendTicketMail(recipient, entries, recovery = false) {
   } catch {
     throw new MailCompositionError()
   }
-  await transport.sendMail(message)
+  await transport.sendMail(messageId ? { ...message, messageId } : message)
 }
 
 export function buildEmailVerificationMail(recipient, code, { purpose } = {}) {

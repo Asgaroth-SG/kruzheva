@@ -49,6 +49,12 @@ CREATE TABLE IF NOT EXISTS pending_invitations (
   code_hash TEXT, code_expires_at INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
   resend_after INTEGER NOT NULL DEFAULT 0, send_lease INTEGER NOT NULL DEFAULT 0, issued INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS checkout_mail_jobs (
+  reservation_id TEXT PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE,
+  message_key TEXT NOT NULL, expires_at INTEGER NOT NULL, next_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0, lease_until INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS checkout_mail_due ON checkout_mail_jobs(next_at,lease_until);
 CREATE TABLE IF NOT EXISTS blocks (event_id TEXT NOT NULL, seat_id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(event_id,seat_id));
 CREATE TABLE IF NOT EXISTS ticket_links (token_hash TEXT PRIMARY KEY, event_id TEXT NOT NULL, reservation_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ticket_links_reservation ON ticket_links(reservation_id);
@@ -57,6 +63,9 @@ CREATE INDEX IF NOT EXISTS booking_links_reservation ON booking_links(reservatio
 CREATE TABLE IF NOT EXISTS rate_limits (scope TEXT NOT NULL, key_hash TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS rate_limits_lookup ON rate_limits(scope,key_hash,at);
 CREATE INDEX IF NOT EXISTS rate_limits_expiry ON rate_limits(at);`)
+if (!db.prepare('PRAGMA table_info(pending_invitations)').all().some(column => column.name === 'code_mail_accepted')) {
+  db.exec('ALTER TABLE pending_invitations ADD COLUMN code_mail_accepted INTEGER')
+}
 const emailCheckColumns = db.prepare('PRAGMA table_info(invitation_email_checks)').all().map(column => column.name)
 for (const column of ['resend_after', 'send_lease']) {
   if (!emailCheckColumns.includes(column)) db.exec(`ALTER TABLE invitation_email_checks ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)
@@ -289,7 +298,9 @@ function pendingState(row) {
     const saved = db.prepare('SELECT value FROM reservations WHERE id=? AND event_id=?').get(row.id, row.event_id)
     if (!saved) return expiredInvitation
     const { id, guest, places, mailStatus } = JSON.parse(saved.value)
-    return { result: 'saved', ticket: { id, guest, places }, emailSent: mailStatus === 'sent' }
+    const queued = Boolean(db.prepare('SELECT 1 FROM checkout_mail_jobs WHERE reservation_id=?').get(id))
+    return { result: 'saved', ticket: { id, guest, places }, emailSent: mailStatus === 'sent',
+      mailDelivery: mailStatus === 'sent' ? 'accepted' : queued ? 'pending' : 'failed' }
   }
   const now = Date.now()
   const closesAt = bookingClosesAt(publishedEvent(row.event_id))
@@ -301,7 +312,8 @@ function pendingState(row) {
   }
   return { result: 'pending', email, places, remainingMs: deadline - now,
     resendInMs: Math.max(0, row.resend_after - now), codeSent: Boolean(row.code_hash && row.code_expires_at > now),
-    sending: row.send_lease > now }
+    sending: row.send_lease > now, codeMailAccepted: row.code_mail_accepted == null
+      ? Boolean(row.code_hash && row.code_expires_at > now) : row.code_mail_accepted === 1 }
 }
 
 async function sendPendingCode(id, token, ip, requestId) {
@@ -319,23 +331,84 @@ async function sendPendingCode(id, token, ip, requestId) {
       code = String(randomInt(1000000)).padStart(6, '0')
       digest = tokenHash(token + ':' + code + ':' + state.email)
     } while (digest === row.code_hash)
-    const lease = Date.now() + 120000
-    db.prepare('UPDATE pending_invitations SET send_lease=?,code_expires_at=0 WHERE id=?').run(lease, id)
-    return { ...state, code, digest, lease }
+    const now = Date.now()
+    const lease = now + 60_000
+    // Persist only the digest before SMTP. A code received just before a crash
+    // is still usable, even if SMTP acceptance was not recorded.
+    db.prepare('UPDATE pending_invitations SET send_lease=?,code_hash=?,code_expires_at=expires_at,resend_after=?,code_mail_accepted=0 WHERE id=?')
+      .run(lease, digest, lease, id)
+    return { ...state, code, lease }
   })
   if (send?.error) return { ...pendingState(pendingById(id)), error: send.error }
   if (!send) return pendingState(pendingById(id))
   try {
     await sendEmailVerificationCode(send.email, send.code, { purpose: 'checkout' })
-    const now = Date.now()
-    db.prepare('UPDATE pending_invitations SET code_hash=?,code_expires_at=MIN(expires_at,?),resend_after=?,send_lease=0 WHERE id=? AND send_lease=?')
-      .run(send.digest, now + 600000, now + 60000, id, send.lease)
+    db.prepare('UPDATE pending_invitations SET code_mail_accepted=1,resend_after=?,send_lease=0 WHERE id=? AND send_lease=? AND issued=0')
+      .run(Date.now() + 60000, id, send.lease)
     return pendingState(pendingById(id))
   } catch (error) {
     logMailFailure('checkout_verification', error, requestId)
-    db.prepare('UPDATE pending_invitations SET send_lease=0 WHERE id=? AND send_lease=?').run(id, send.lease)
+    db.prepare('UPDATE pending_invitations SET send_lease=0,resend_after=0 WHERE id=? AND send_lease=? AND issued=0')
+      .run(id, send.lease)
     return { ...pendingState(pendingById(id)), error: 'Не удалось отправить код. Попробуйте отправить его ещё раз.' }
   }
+}
+
+const checkoutMailLease = 90_000
+const checkoutMailMaxAttempts = 3
+const checkoutMailBackoff = [15_000, 60_000]
+
+function finishCheckoutMail(id, eventId, status) {
+  setMailStatus(eventId, id, status)
+  db.prepare('DELETE FROM checkout_mail_jobs WHERE reservation_id=?').run(id)
+}
+
+async function deliverCheckoutMail(id, requestId) {
+  const claimed = transaction(() => {
+    const job = db.prepare(`SELECT j.*, r.event_id, r.value FROM checkout_mail_jobs j
+      JOIN reservations r ON r.id=j.reservation_id WHERE j.reservation_id=?`).get(id)
+    const now = Date.now()
+    if (!job || job.lease_until > now || (job.next_at > now && job.expires_at > now)) return
+    const record = JSON.parse(job.value)
+    const event = publishedEvent(job.event_id)
+    if (record.mailStatus === 'sent' || !event || !record.places.length || job.expires_at <= now ||
+        job.attempts >= checkoutMailMaxAttempts) {
+      finishCheckoutMail(id, job.event_id, record.mailStatus === 'sent' ? 'sent' : 'failed')
+      return
+    }
+    const attempt = job.attempts + 1
+    db.prepare('UPDATE checkout_mail_jobs SET attempts=?,lease_until=? WHERE reservation_id=?')
+      .run(attempt, now + checkoutMailLease, id)
+    // Mint links only for current seats. Keep earlier links valid if SMTP accepted a message
+    // just before a crash. Never store plaintext invitation tokens in the mail queue.
+    return { eventId: event.id, email: record.email, entries: createInvitationLinks(event, record),
+      attempt, messageId: '<checkout-' + job.message_key + '@' + new URL(siteOrigin).hostname + '>' }
+  })
+  if (!claimed) return
+  let accepted = false
+  try {
+    await sendTicketMail(claimed.email, claimed.entries, false, { messageId: claimed.messageId })
+    accepted = true
+  } catch (error) {
+    logMailFailure('invitation_delivery', error, requestId)
+  }
+  transaction(() => {
+    const job = db.prepare('SELECT attempts FROM checkout_mail_jobs WHERE reservation_id=?').get(id)
+    if (!job || job.attempts !== claimed.attempt) return
+    if (accepted || claimed.attempt === checkoutMailMaxAttempts) {
+      finishCheckoutMail(id, claimed.eventId, accepted ? 'sent' : 'failed')
+    } else {
+      db.prepare('UPDATE checkout_mail_jobs SET next_at=?,lease_until=0 WHERE reservation_id=?')
+        .run(Date.now() + checkoutMailBackoff[claimed.attempt - 1], id)
+    }
+  })
+}
+
+async function processCheckoutMailQueue() {
+  const now = Date.now()
+  const job = db.prepare(`SELECT reservation_id FROM checkout_mail_jobs WHERE lease_until<=?
+    AND (next_at<=? OR expires_at<=?) ORDER BY next_at LIMIT 1`).get(now, now, now)
+  if (job) await deliverCheckoutMail(job.reservation_id, randomUUID())
 }
 
 async function confirmPendingInvitation(id, token, code, requestId) {
@@ -344,7 +417,7 @@ async function confirmPendingInvitation(id, token, code, requestId) {
     const state = pendingState(row)
     if (state.result !== 'pending') return state
     if (row.attempts >= 5) return { ...state, error: 'Слишком много попыток. Выберите места заново после освобождения.' }
-    if (!state.codeSent || state.sending) return { ...state, error: 'Код больше не действует. Запросите новый.' }
+    if (!state.codeSent) return { ...state, error: 'Код больше не действует. Запросите новый.' }
     const digest = tokenHash(token + ':' + code + ':' + state.email)
     if (!timingSafeEqual(Buffer.from(digest), Buffer.from(row.code_hash))) {
       db.prepare('UPDATE pending_invitations SET attempts=attempts+1 WHERE id=?').run(id)
@@ -365,19 +438,15 @@ async function confirmPendingInvitation(id, token, code, requestId) {
     const record = { ...JSON.parse(row.value), emailVerified: true, mailStatus: 'pending' }
     db.prepare('DELETE FROM booking_links WHERE reservation_id=?').run(id)
     db.prepare('INSERT INTO reservations (id,event_id,value) VALUES (?,?,?)').run(id, row.event_id, JSON.stringify(record))
-    const entries = createInvitationLinks(event, record)
-    db.prepare('UPDATE pending_invitations SET issued=1,code_hash=NULL WHERE id=?').run(id)
+    const now = Date.now()
+    db.prepare('INSERT INTO checkout_mail_jobs (reservation_id,message_key,expires_at,next_at) VALUES (?,?,?,?)')
+      .run(id, randomUUID(), now + 600_000, now)
+    db.prepare('UPDATE pending_invitations SET issued=1,code_hash=NULL,send_lease=0 WHERE id=?').run(id)
     deleteHold(row.hold_token)
-    return { entries, email: record.email, eventId: row.event_id }
+    return { queued: true }
   })
-  if (!outcome.entries) return outcome
-  try {
-    await sendTicketMail(outcome.email, outcome.entries)
-    setMailStatus(outcome.eventId, id, 'sent')
-  } catch (error) {
-    setMailStatus(outcome.eventId, id, 'failed')
-    logMailFailure('invitation_delivery', error, requestId)
-  }
+  if (!outcome.queued) return outcome
+  if (mailEnabled) await deliverCheckoutMail(id, requestId)
   return pendingState(pendingById(id))
 }
 
@@ -978,6 +1047,8 @@ export const server = createServer(async (req, res) => {
       const event = ticketEvent(eventId)
       if (!record || !event || !record.email) return fail(res, 404, 'У этого оформления нет адреса почты или приглашения уже недоступны.')
       if (record.emailVerified === false) return fail(res, 409, 'Зритель ещё не подтвердил адрес электронной почты.')
+      if (db.prepare('SELECT 1 FROM checkout_mail_jobs WHERE reservation_id=?').get(reservationId))
+        return fail(res, 409, 'Письмо уже отправляется. Обновите список через несколько минут.')
       let entries = []
       try {
         entries = issueInvitations(event, record)
@@ -1006,6 +1077,7 @@ export const server = createServer(async (req, res) => {
             db.prepare('SELECT 1 FROM seat_holds WHERE expires_at>? LIMIT 1').get(Date.now())) return false
         validatePublishedLayouts(data.workspace)
         validateBackupPlaces(data.workspace, data.bookings, data.blocks)
+        db.prepare('DELETE FROM checkout_mail_jobs').run()
         db.prepare('DELETE FROM reservations').run()
         db.prepare('DELETE FROM blocks').run()
         db.prepare('DELETE FROM ticket_links').run()
@@ -1036,3 +1108,16 @@ export const server = createServer(async (req, res) => {
     return fail(res, 500, 'Сервис временно недоступен. Попробуйте позже.')
   }
 }).listen(port, '0.0.0.0', logStarted)
+
+if (mailEnabled) {
+  let processing = false
+  const queueTimer = setInterval(async () => {
+    if (processing) return
+    processing = true
+    try { await processCheckoutMailQueue() }
+    catch (error) { logRequestFailure(error, randomUUID()) }
+    finally { processing = false }
+  }, 1000)
+  queueTimer.unref()
+  server.once('close', () => clearInterval(queueTimer))
+}

@@ -55,7 +55,10 @@ test.beforeAll(async () => {
     const mail = globalThis.test01Mail
     export const mailEnabled = true
     export async function sendEmailVerificationCode(email, code) { mail.codes.push({ email, code }) }
-    export async function sendTicketMail(email, entries) { mail.tickets.push({ email, entries }) }
+    export async function sendTicketMail(email, entries) {
+      mail.tickets.push({ email, entries })
+      if (mail.failFor === email) throw Error('Synthetic SMTP failure')
+    }
     export async function sendCancellationMail() {}
     export async function sendSupportMail() {}
     export async function sendSupportConfirmation() {}
@@ -170,6 +173,37 @@ test('Зритель оформляет и отменяет электронно
     await expect(page.locator('#cart-count')).toContainText('Выбрано 1')
     expect(errors).toEqual([])
   })
+})
+
+test('Зритель видит повторную отправку и принятие письма сервером', async ({ context, page }) => {
+  const recipient = 'smtp-retry@example.test'
+  mail.failFor = recipient
+  try {
+    await context.route('**/*', route =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    await page.goto(origin + '/hall.html?event=' + eventId)
+    await page.locator('button[data-seat="P-1-2"]').click()
+    await page.getByRole('button', { name: 'Получить приглашение', exact: true }).click()
+    const formReady = delay(1250)
+    await page.getByLabel('Фамилия', { exact: true }).fill('Иванова')
+    await page.getByLabel('Имя', { exact: true }).fill('Анна')
+    await page.getByLabel('Номер телефона', { exact: true }).fill('+7 900 123-45-67')
+    await page.getByLabel('Адрес почты', { exact: true }).fill(recipient)
+    await page.locator('#guest-consent').check()
+    await formReady
+    await page.getByRole('button', { name: 'Продолжить', exact: true }).click()
+    const code = page.getByRole('textbox', { name: 'Код из письма', exact: true })
+    await expect(code).toBeVisible()
+    await code.fill(mail.codes.find(message => message.email === recipient).code)
+    await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click()
+    await expect(page.locator('#ticket-mail-status')).toContainText('Отправляем письмо с приглашениями')
+    await expect(page.locator('#seat-invitation-list > li')).toHaveCount(1)
+    const bookingId = mail.tickets.find(message => message.email === recipient).entries[0].record.bookingId
+    mail.failFor = undefined
+    database.prepare('UPDATE checkout_mail_jobs SET next_at=0 WHERE reservation_id=?').run(bookingId)
+    await expect(page.locator('#ticket-mail-status')).toContainText('Почтовый сервер принял письмо', { timeout: 9000 })
+    expect(mail.tickets.filter(message => message.email === recipient)).toHaveLength(2)
+  } finally { mail.failFor = undefined }
 })
 
 test('Справка открывает контакты выбранного концерта', async ({ page }) => {
