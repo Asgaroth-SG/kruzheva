@@ -56,7 +56,7 @@ jobs:
           fi
 
   backup:
-    name: SQLite · проверка снимка
+    name: SQLite и пакет для Armbian
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -64,6 +64,16 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/backup-kruzheva-db-check.py
+      - name: Проверить воспроизводимость пакета
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          bash scripts/package-kruzheva.sh HEAD > "$tmp/one.tar.gz"
+          bash scripts/package-kruzheva.sh "$(git rev-parse HEAD)" > "$tmp/two.tar.gz"
+          cmp "$tmp/one.tar.gz" "$tmp/two.tar.gz"
+          tar -xzf "$tmp/one.tar.gz" -C "$tmp"
+          node --check "$tmp/kruzheva/server/index.mjs"
+          python3 "$tmp/kruzheva/scripts/backup-kruzheva-db-check.py"
 
   browser:
     name: Chromium · оформление и отмена
