@@ -438,3 +438,21 @@ test('Стрелки проводят по местам, а форма и обн
     await expect(page.locator('#seat-plan button[tabindex="0"]')).toHaveCount(1)
   } finally { remove.run(eventId, 'P-1-2'); remove.run(eventId, 'P-2-1') }
 })
+
+test('Неизменившаяся занятость не перезаписывает атрибуты мест', async ({ page }) => {
+  await page.goto(origin + '/hall.html?event=' + eventId)
+  await expect(page.locator('button[data-seat=P-1-1]')).toBeEnabled()
+  const check = await page.evaluate(() => new Promise(resolve => {
+    const observer = new MutationObserver(() => {})
+    observer.observe(document.querySelector('#seat-plan'), { attributes: true, subtree: true })
+    const timer = setTimeout(() => { observer.disconnect(); resolve({ updated: false }) }, 5000)
+    addEventListener('kruzheva:data-updated', () => {
+      clearTimeout(timer)
+      const changes = observer.takeRecords().filter(change => change.target.matches('button.seat')).length
+      observer.disconnect()
+      resolve({ updated: true, changes })
+    }, { once: true })
+    dispatchEvent(new Event('focus'))
+  }))
+  expect(check).toEqual({ updated: true, changes: 0 })
+})
