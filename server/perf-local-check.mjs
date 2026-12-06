@@ -4,6 +4,8 @@ import { registerHooks } from 'node:module'
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { Server } from 'node:net'
+import { isAbsolute, join } from 'node:path'
+import { readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -14,7 +16,7 @@ const sections = ['A','B','C','D'].map(key => ({ key, name: key, rows: 15, width
 const layout = JSON.stringify([fixtureHall, sections.map(({ key, name, rows, width }) =>
   [key, name, [rows, width, null]])])
 
-async function serveFixture() {
+async function serveFixture(channel) {
   // Replace the module before loading the app, so a real SMTP transport is never created.
   const mailbox = globalThis.perfFixtureMailbox = { codes: new Map(), tickets: [] }
   const inMemoryMailer = 'data:text/javascript,' + encodeURIComponent([
@@ -73,14 +75,14 @@ async function serveFixture() {
     server.closeAllConnections()
     await new Promise(resolve => server.close(resolve))
     database.close()
-    if (process.connected) process.disconnect()
+    channel.close()
   }
-  process.once('disconnect', stop)
-  process.on('message', command => {
+  channel.onClose(stop)
+  channel.onMessage(command => {
     if (command === 'stop') {
-      void stop()
+      return stop()
     } else if (command?.codeFor) {
-      process.send({ code: mailbox.codes.get(command.codeFor) })
+      channel.send({ code: mailbox.codes.get(command.codeFor) })
     } else if (command?.verifyBooking) {
       const row = database.prepare('SELECT value FROM reservations WHERE id=? AND event_id=?')
         .get(command.verifyBooking, fixtureEvent)
@@ -88,7 +90,7 @@ async function serveFixture() {
         .get(command.verifyBooking)
       const count = database.prepare('SELECT count(*) AS count FROM reservations WHERE event_id=?').get(fixtureEvent)
       const ticketMail = mailbox.tickets.filter(item => item.email === command.email)
-      process.send({
+      channel.send({
         bookings: count.count, sameReservation: Boolean(row),
         seats: row ? JSON.parse(row.value).places.map(place => place.id) : [],
         links: links.count, ticketMail,
@@ -98,19 +100,19 @@ async function serveFixture() {
       delay.enable()
       cpu = process.cpuUsage()
       started = performance.now()
-      process.send({ started: true })
+      channel.send({ started: true })
     } else if (command === 'finish') {
       const elapsedMs = performance.now() - started
       const usage = process.cpuUsage(cpu)
       delay.disable()
-      process.send({
+      channel.send({
         serverCpuPct: round((usage.user + usage.system) / elapsedMs / 10),
         loopP95Ms: round(delay.percentile(95) / 1e6),
         loopMaxMs: round(delay.max / 1e6),
       })
     }
   })
-  process.send({ port: server.address().port })
+  channel.send({ port: server.address().port })
 }
 
 const paths = ['/api/public?occupancy=hall&event=fixture-0', '/api/public/seats?event=fixture-0']
@@ -181,60 +183,7 @@ async function runBenchmark() {
     ])
   }
   try {
-    const { port } = await receive()
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid fixture port')
-    const origin = fixtureOrigin + ':' + port
-    for (let i = 0; i < 10; i++) await requestFixture(origin, i % 2)
-    let stage = 0
-    for (const rate of [10, 30, 60]) {
-      await receive('start')
-      const pending = new Set()
-      const results = [[], []]
-      const scheduleLag = []
-      const start = performance.now()
-      const planned = rate * durationSeconds
-      let errors = 0
-      let skipped = 0
-      stage++
-      const checkout = sleep(durationSeconds * 500).then(() => checkCheckout(origin, receive, stage))
-        .then(() => null, error => error)
-      for (let i = 0; i < planned; i++) {
-        const due = start + i * 1000 / rate
-        const wait = due - performance.now()
-        if (wait >= 1) await sleep(wait)
-        const lag = performance.now() - due
-        scheduleLag.push(Math.max(0, lag))
-        // Do not turn a delayed load generator into a burst.
-        if (pending.size >= maxInFlight || lag >= 1000 / rate) {
-          skipped++
-          continue
-        }
-        const kind = i % 5 === 0 ? 0 : 1
-        const request = requestFixture(origin, kind)
-          .then(result => results[kind].push(result), () => errors++)
-          .finally(() => pending.delete(request))
-        pending.add(request)
-      }
-      await Promise.all(pending)
-      await sleep(Math.max(0, start + durationSeconds * 1000 - performance.now()))
-      const checkoutError = await checkout
-      const health = await receive('finish')
-      const [hall, seats] = results.map(samples => ({
-        ok: samples.length,
-        p50Ms: percentile(samples.map(s => s.latency), .5),
-        p95Ms: percentile(samples.map(s => s.latency), .95),
-        minBytes: samples.length ? Math.min(...samples.map(s => s.bytes)) : null,
-        maxBytes: samples.length ? Math.max(...samples.map(s => s.bytes)) : null,
-      }))
-      console.log(JSON.stringify({
-        targetPerSecond: rate, durationSeconds, planned, errors, skipped,
-        completedPerSecond: round((hall.ok + seats.ok) * 1000 / (performance.now() - start)),
-        generatorLagP95Ms: percentile(scheduleLag, .95), checkout: checkoutError ? 'failed' : 'ok',
-        hall, seats, ...health,
-      }))
-      if (errors || skipped || checkoutError) process.exitCode = 1
-      if (checkoutError) console.error(checkoutError.message)
-    }
+    await runStages(receive)
   } finally {
     if (child.connected) child.send('stop')
     const [code] = await finished
@@ -243,5 +192,146 @@ async function runBenchmark() {
   }
 }
 
-if (process.send) await serveFixture()
-else await runBenchmark()
+async function runStages(receive) {
+  const { port } = await receive()
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid fixture port')
+  const origin = fixtureOrigin + ':' + port
+  for (let i = 0; i < 10; i++) await requestFixture(origin, i % 2)
+  let stage = 0
+  for (const rate of [10, 30, 60]) {
+    await receive('start')
+    const pending = new Set()
+    const results = [[], []]
+    const scheduleLag = []
+    const start = performance.now()
+    const planned = rate * durationSeconds
+    let errors = 0
+    let skipped = 0
+    stage++
+    const checkout = sleep(durationSeconds * 500).then(() => checkCheckout(origin, receive, stage))
+      .then(() => null, error => error)
+    for (let i = 0; i < planned; i++) {
+      const due = start + i * 1000 / rate
+      const wait = due - performance.now()
+      if (wait >= 1) await sleep(wait)
+      const lag = performance.now() - due
+      scheduleLag.push(Math.max(0, lag))
+      // Do not turn a delayed load generator into a burst.
+      if (pending.size >= maxInFlight || lag >= 1000 / rate) {
+        skipped++
+        continue
+      }
+      const kind = i % 5 === 0 ? 0 : 1
+      const request = requestFixture(origin, kind)
+        .then(result => results[kind].push(result), () => errors++)
+        .finally(() => pending.delete(request))
+      pending.add(request)
+    }
+    await Promise.all(pending)
+    await sleep(Math.max(0, start + durationSeconds * 1000 - performance.now()))
+    const checkoutError = await checkout
+    const health = await receive('finish')
+    const [hall, seats] = results.map(samples => ({
+      ok: samples.length,
+      p50Ms: percentile(samples.map(s => s.latency), .5),
+      p95Ms: percentile(samples.map(s => s.latency), .95),
+      minBytes: samples.length ? Math.min(...samples.map(s => s.bytes)) : null,
+      maxBytes: samples.length ? Math.max(...samples.map(s => s.bytes)) : null,
+    }))
+    console.log(JSON.stringify({
+      targetPerSecond: rate, durationSeconds, planned, errors, skipped,
+      completedPerSecond: round((hall.ok + seats.ok) * 1000 / (performance.now() - start)),
+      generatorLagP95Ms: percentile(scheduleLag, .95), checkout: checkoutError ? 'failed' : 'ok',
+      hall, seats, ...health,
+    }))
+    if (errors || skipped || checkoutError) process.exitCode = 1
+    if (checkoutError) console.error(checkoutError.message)
+  }
+}
+
+async function controlLocation() {
+  const given = process.env.PERF_CONTROL_DIR
+  if (!given || !isAbsolute(given)) throw Error('PERF_CONTROL_DIR must be an absolute private fixture directory')
+  const directory = await realpath(given)
+  const metadata = await stat(directory)
+  if (!metadata.isDirectory() || (metadata.mode & 0o077) !== 0) throw Error('Expected a mode 0700 fixture directory')
+  return directory
+}
+
+// Only stage control and synthetic mailbox checks use these files. HTTP
+// requests are still sent to the dedicated loopback listener, never to a user-supplied host.
+function fileMessages(directory, prefix) {
+  let index = 0
+  const next = () => join(directory, prefix + '-' + index++ + '.json')
+  return {
+    async send(value) {
+      const file = next()
+      const staged = file + '.part'
+      await writeFile(staged, JSON.stringify(value), { flag: 'wx', mode: 0o600 })
+      await rename(staged, file)
+    },
+    async receive() {
+      const file = next()
+      const deadline = performance.now() + 25000
+      do {
+        try { return JSON.parse(await readFile(file, 'utf8')) }
+        catch (error) {
+          if (error.code !== 'ENOENT') throw error
+          await sleep(20)
+        }
+      } while (performance.now() < deadline)
+      throw Error('Fixture control timed out: ' + prefix)
+    },
+  }
+}
+
+async function serveSplitFixture() {
+  const directory = await controlLocation()
+  await writeFile(join(directory, 'server.lock'), '', { flag: 'wx', mode: 0o600 })
+  const commands = fileMessages(directory, 'command')
+  const replies = fileMessages(directory, 'reply')
+  let handler
+  let stop
+  let written = Promise.resolve()
+  const send = value => { written = written.then(() => replies.send(value)) }
+  try {
+    await serveFixture({
+      send,
+      onClose: callback => { stop = callback },
+      onMessage: callback => { handler = callback },
+      close: () => {},
+    })
+    await written
+    for (;;) {
+      const command = await commands.receive()
+      await handler(command)
+      await written
+      if (command === 'stop') break
+    }
+  } finally { await stop?.() }
+}
+
+async function runSplitBenchmark() {
+  const directory = await controlLocation()
+  await writeFile(join(directory, 'client.lock'), '', { flag: 'wx', mode: 0o600 })
+  const commands = fileMessages(directory, 'command')
+  const replies = fileMessages(directory, 'reply')
+  try {
+    await runStages(async command => {
+      if (command) await commands.send(command)
+      return replies.receive()
+    })
+  } finally { await commands.send('stop') }
+}
+
+const mode = process.argv[2]
+if (process.send && !mode) await serveFixture({
+  send: value => process.send(value),
+  onClose: callback => process.once('disconnect', callback),
+  onMessage: callback => process.on('message', callback),
+  close: () => { if (process.connected) process.disconnect() },
+})
+else if (mode === '--fixture-server') await serveSplitFixture()
+else if (mode === '--fixture-client') await runSplitBenchmark()
+else if (!mode) await runBenchmark()
+else throw Error('Use no options or an isolated fixture mode')
