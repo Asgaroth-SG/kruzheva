@@ -8,8 +8,6 @@ import { performance } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const turn = 10_000
-const cohortSize = 50
-const cycles = 3
 const maxInFlight = 24
 const loopback = '127.0.0.1'
 
@@ -51,8 +49,14 @@ export async function withLocalProxy(backendPort, directory, operation) {
   }
 }
 
-export async function cohortTimings(mode, request, checkout) {
+export async function cohortTimings(mode, request, checkout, profile = 'quick') {
   assert.ok(['together', 'staggered'].includes(mode))
+  assert.ok(['quick', 'soak'].includes(profile))
+  assert.ok(profile !== 'soak' || mode === 'staggered')
+  const long = profile === 'soak'
+  const cohortSize = long ? 100 : 50
+  const cycles = long ? 30 : 3
+  const checkoutCycles = long ? [6, 12, 18, 24, 29] : [1]
   const schedule = Array.from({ length: cycles }, (_, cycle) =>
     Array.from({ length: cohortSize }, (_, visitor) => ({
       due: cycle * turn + (mode === 'staggered' ? visitor * turn / cohortSize : 0),
@@ -62,11 +66,21 @@ export async function cohortTimings(mode, request, checkout) {
   const report = [[], []]
   const pending = new Set()
   let errors = 0
-  const checkoutTask = sleep(turn).then(async () => {
-    const start = performance.now()
-    await checkout()
-    return Math.round((performance.now() - start) * 10) / 10
-  }).then(value => ({ ok: true, elapsedMs: value }), error => ({ ok: false, error: error.message }))
+  let peakInFlight = 0
+  const checkoutTask = (async () => {
+    const checks = []
+    for (const [index, cycle] of checkoutCycles.entries()) {
+      await sleep(Math.max(0, started + cycle * turn - performance.now()))
+      const start = performance.now()
+      try {
+        await checkout(index + 1)
+        checks.push({ ok: true, elapsedMs: Math.round((performance.now() - start) * 10) / 10 })
+      } catch (error) {
+        checks.push({ ok: false, error: error.message })
+      }
+    }
+    return long ? { ok: checks.every(check => check.ok), checks } : checks[0]
+  })()
   for (const { due, kind } of schedule) {
     const wait = started + due - performance.now()
     if (wait >= 1) await sleep(wait)
@@ -76,9 +90,10 @@ export async function cohortTimings(mode, request, checkout) {
       fromScheduledMs: performance.now() - started - due,
     }), () => errors++).finally(() => pending.delete(active))
     pending.add(active)
+    peakInFlight = Math.max(peakInFlight, pending.size)
   }
   await Promise.all(pending)
   await sleep(Math.max(0, started + cycles * turn - performance.now()))
   const checkoutResult = await checkoutTask
-  return { mode, cohortSize, cycles, planned: schedule.length, errors, checkoutResult, report }
+  return { mode, cohortSize, cycles, durationSeconds: cycles * turn / 1000, peakInFlight, planned: schedule.length, errors, checkoutResult, report }
 }

@@ -171,12 +171,33 @@ async function checkCheckout(origin, exchange, stage) {
   })
 }
 
-async function runBenchmark({ directory, run = runStages } = {}) {
+async function checkCompetingSeatHolds(origin, stage) {
+  const seat = 'B-' + stage + '-5'
+  const request = async (method, body) => {
+    const response = await fetch(origin + '/api/holds', {
+      method, headers: { Origin: fixtureOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(3500),
+    })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  const input = { eventId: fixtureEvent, layout, seats: [seat] }
+  const outcomes = await Promise.all([request('POST', input), request('POST', input)])
+  assert.deepEqual(outcomes.map(outcome => outcome.result).sort(), ['held', 'taken'])
+  assert.deepEqual(outcomes.find(outcome => outcome.result === 'taken').conflicts, [seat])
+  const winner = outcomes.find(outcome => outcome.result === 'held')
+  assert.equal((await request('DELETE', { token: winner.token })).ok, true)
+  const reused = await request('POST', input)
+  assert.equal(reused.result, 'held')
+  assert.equal((await request('DELETE', { token: reused.token })).ok, true)
+}
+
+async function runBenchmark({ directory, run = runStages, watchdogMs = 75000 } = {}) {
   const child = fork(new URL(import.meta.url), directory ? ['--cohort-worker'] : [], {
     execArgv: [], ...(directory ? { env: { ...process.env, PERF_CONTROL_DIR: directory } } : {}),
   })
   const finished = once(child, 'exit')
-  const watchdog = setTimeout(() => child.kill('SIGKILL'), 75000)
+  const watchdog = setTimeout(() => child.kill('SIGKILL'), watchdogMs)
   const receive = async command => {
     const message = once(child, 'message')
     if (command) child.send(command)
@@ -195,18 +216,20 @@ async function runBenchmark({ directory, run = runStages } = {}) {
   }
 }
 
-async function runCohorts() {
+async function runCohorts(profile = 'quick') {
   const { withLocalProxy, cohortTimings } = await import('./perf-cohort-fixture.mjs')
-  for (const mode of ['together', 'staggered']) {
+  for (const mode of profile === 'soak' ? ['staggered'] : ['together', 'staggered']) {
     const directory = await mkdtemp(join(tmpdir(), 'kruzheva-cohort-'))
     try {
-      await runBenchmark({ directory, run: async receive => {
+      await runBenchmark({ directory, watchdogMs: profile === 'soak' ? 330000 : 75000, run: async receive => {
         const { port } = await receive()
         await withLocalProxy(port, directory, async origin => {
           for (let i=0; i<10; i++) await requestFixture(origin, i % 2)
           await receive('start')
-          const stats = await cohortTimings(mode, kind => requestFixture(origin, kind),
-            () => checkCheckout(origin, receive, 1))
+          const stats = await cohortTimings(mode, kind => requestFixture(origin, kind), async index => {
+            await checkCheckout(origin, receive, index)
+            if (profile === 'soak') await checkCompetingSeatHolds(origin, index)
+          }, profile)
           const health = await receive('finish')
           const [hall, seats] = stats.report.map(samples => ({
             ok: samples.length,
@@ -365,5 +388,6 @@ if (process.send && (!mode || mode === '--cohort-worker')) await serveFixture({
 else if (mode === '--fixture-server') await serveSplitFixture()
 else if (mode === '--fixture-client') await runSplitBenchmark()
 else if (mode === '--cohorts') await runCohorts()
+else if (mode === '--soak') await runCohorts('soak')
 else if (!mode) await runBenchmark()
 else throw Error('Use no options or an isolated fixture mode')
