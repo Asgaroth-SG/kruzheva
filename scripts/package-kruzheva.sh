@@ -10,7 +10,8 @@ root=$(git -C "$(dirname -- "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 commit=$(git -C "$root" rev-parse --verify --end-of-options "${1:-HEAD}^{commit}")
 paths=(.dockerignore Caddyfile.site.example compose.server.yaml server.env.example
        README-ARMBIAN.md README-MAIL-ARMBIAN.md README-TESTS.md
-       dist server scripts/backup-kruzheva-db.py scripts/backup-kruzheva-db-check.py)
+       dist server scripts/backup-kruzheva-db.py scripts/backup-kruzheva-db-check.py
+       scripts/backup-kruzheva-encrypted.sh scripts/backup-kruzheva-encrypted-check.py)
 if ! git -C "$root" ls-tree -r -z "$commit" -- "${paths[@]}" | python3 -c '
 import re, sys
 required = {"dist/index.html", "dist/admin.html", "dist/hall.html", "server/Dockerfile",
