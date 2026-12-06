@@ -41,3 +41,7 @@ docker compose -f compose.server.yaml stop kruzheva-api
 cp data/kruzheva.sqlite /root/kruzheva-backup.sqlite
 docker compose -f compose.server.yaml start kruzheva-api
 ```
+
+## Поведение при недоступности API
+
+Серверная установка должна отдавать `/server-mode.json` с `{"server":true}`. Если API недоступен или вместо данных возвращает HTML, формы рабочего сайта не переключаются на локальные демоданные. Для отдельной статической демокопии укажите `{"server":false}`; локальный режим включится только при ответе 404 на `/api/public`. Не используйте эту настройку на рабочем сайте.
