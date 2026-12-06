@@ -6,12 +6,16 @@ export function invitationSeatLabel(place) {
 
 export function seatInvitations(booking) {
   if (booking.bookingId) return [booking]
-  return booking.places.map((place, index) => ({
-    id: booking.id + '-' + (index + 1),
-    bookingId: booking.id,
-    guest: booking.guest,
-    places: [place],
-  }))
+  return booking.places.map((place, index) => {
+    const savedOrdinal = booking.seatOrdinals?.[place.id]
+    const ordinal = Number.isSafeInteger(savedOrdinal) && savedOrdinal > 0 ? savedOrdinal : index + 1
+    return {
+      id: booking.id + '-' + ordinal,
+      bookingId: booking.id,
+      guest: booking.guest,
+      places: [place],
+    }
+  })
 }
 
 export function invitationQrPayload(ticket, eventId) {

@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { registerHooks } from 'node:module'
 import { getEventStatus } from '../dist/assets/event-status.js'
+import { invitationQrPayload, seatInvitations } from '../dist/assets/seat-invitation.js'
 
 const origin = 'http://127.0.0.1:' + (process.env.CHECKOUT_TEST_PORT || '39872')
 Object.assign(process.env, {
@@ -147,6 +148,22 @@ const manageToken = await cancellationTokenFor(current.ticket.email)
 const cancelled = await request('/api/bookings/manage', 'DELETE', { token: manageToken, seats: [places[0]] })
 assert.equal(cancelled.body.places.length, 3)
 assert.deepEqual(cancelled.body.cancelled.map(place => place.id), [places[0]])
+const issued = mail.tickets[0].entries
+const remaining = issued.find(entry => entry.record.places[0].id === places[1])
+const removed = issued.find(entry => entry.record.places[0].id === places[0])
+assert.ok(remaining && removed)
+assert.equal((await request('/api/tickets/claim', 'POST', { token: removed.token })).status, 404)
+const claim = await request('/api/tickets/claim', 'POST', { token: remaining.token })
+assert.equal(claim.status, 200)
+assert.equal(claim.body.ticket.id, remaining.record.id)
+const originalQr = invitationQrPayload(remaining.record, event.id)
+const resumed = await action(current, 'status')
+assert.equal(invitationQrPayload(seatInvitations(resumed.ticket)[0], event.id), originalQr)
+offset += 65_000
+const [recovered] = await recoverBookings(current.ticket.email)
+const recoveredSeats = seatInvitations(recovered)
+assert.deepEqual(recoveredSeats.map(ticket => ticket.places[0].id), places.slice(1))
+assert.equal(invitationQrPayload(recoveredSeats[0], event.id), originalQr)
 
 const failing = booking([places[0]], 'failing@example.test')
 mail.failCode = true

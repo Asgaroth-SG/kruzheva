@@ -334,9 +334,9 @@ function pendingState(row) {
   if (row.issued) {
     const saved = db.prepare('SELECT value FROM reservations WHERE id=? AND event_id=?').get(row.id, row.event_id)
     if (!saved) return expiredInvitation
-    const { id, guest, places, mailStatus } = JSON.parse(saved.value)
+    const { id, guest, places, mailStatus, seatOrdinals } = JSON.parse(saved.value)
     const queued = Boolean(db.prepare('SELECT 1 FROM checkout_mail_jobs WHERE reservation_id=?').get(id))
-    return { result: 'saved', ticket: { id, guest, places }, emailSent: mailStatus === 'sent',
+    return { result: 'saved', ticket: { id, guest, places, ...(seatOrdinals ? { seatOrdinals } : {}) }, emailSent: mailStatus === 'sent',
       mailDelivery: mailStatus === 'sent' ? 'accepted' : queued ? 'pending' : 'failed' }
   }
   const now = Date.now()

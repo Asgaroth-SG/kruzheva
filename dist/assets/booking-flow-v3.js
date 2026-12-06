@@ -1,7 +1,7 @@
 import { showFormValidation, systemCopy, systemMessage, systemMessageFromText } from "./system-messages.js?v=1";
 import { seatLocation } from "./invitation-design.js?v=ticket-png";
 import { openLocalInvitation } from "./invitation-navigation.js?v=manage-booking";
-import { invitationSeatLabel, seatInvitations } from "./seat-invitation.js";
+import { invitationSeatLabel, seatInvitations } from "./seat-invitation.js?v=stable-seat-number";
 import { seatLabel } from "./seat-label.js";
 import { setupInvitationEmail } from "./invitation-email.js?v=mail-01";
 import { buildInvitationPdf } from "./invitation-pdf.js?v=2";
@@ -517,7 +517,7 @@ k.addEventListener("close", () => {
   }
   if (v) ot.reset();
 });
-const V=o("#guest-last-name"),D=o("#guest-first-name"),tt=o("#guest-middle-name"),G=o("#guest-phone"),H=o("#guest-email"),U=ot.querySelector('[type="submit"]');for(const t of[V,D,tt,G,H])t.addEventListener("input",()=>t.setCustomValidity(""));U.disabled=!1;function Kt(t,e){const n=[...crypto.getRandomValues(new Uint8Array(8))].map(s=>s.toString(16).padStart(2,"0")).join("").toUpperCase();return{id:n,guest:t,places:e}}function Wt(t){x=[{id:t.id,guest:t.guest,places:t.places.map(({id:n,section:s,row:i,number:c})=>({id:n,section:s,row:i,number:c}))},...x.filter(n=>n.id!==t.id)].slice(0,20);try{localStorage.setItem(rt,JSON.stringify(x));dispatchEvent(new Event("kruzheva:tickets-changed"))}catch{}}function Et(booking, invitations = seatInvitations(booking), fromSaved = false) {
+const V=o("#guest-last-name"),D=o("#guest-first-name"),tt=o("#guest-middle-name"),G=o("#guest-phone"),H=o("#guest-email"),U=ot.querySelector('[type="submit"]');for(const t of[V,D,tt,G,H])t.addEventListener("input",()=>t.setCustomValidity(""));U.disabled=!1;function Kt(t,e){const n=[...crypto.getRandomValues(new Uint8Array(8))].map(s=>s.toString(16).padStart(2,"0")).join("").toUpperCase();return{id:n,guest:t,places:e}}function Wt(t){x=[{id:t.id,guest:t.guest,...(t.seatOrdinals?{seatOrdinals:t.seatOrdinals}:{}),places:t.places.map(({id:n,section:s,row:i,number:c})=>({id:n,section:s,row:i,number:c}))},...x.filter(n=>n.id!==t.id)].slice(0,20);try{localStorage.setItem(rt,JSON.stringify(x));dispatchEvent(new Event("kruzheva:tickets-changed"))}catch{}}function Et(booking, invitations = seatInvitations(booking), fromSaved = false) {
   mailStatusVersion += 1;
   v = booking;
   const heading = o("#ticket-heading");

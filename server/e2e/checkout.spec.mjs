@@ -970,3 +970,62 @@ test('Схема объясняет лимит четырёх мест за од
   await expect(warning).toHaveClass(/\bvisible\b/)
   await expect(warning.locator('.system-message-title')).toHaveText('За раз можно выбрать до четырёх мест')
 })
+
+test('QR оставшегося места совпадает после частичной отмены и восстановления', async ({ context, page }) => {
+  await context.route('**/*', route =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  const recipient = 'qr-after-cancellation@example.test'
+  const seatIds = ['P-3-4', 'P-3-5']
+  const post = (path, data, method = 'POST') => context.request.fetch(origin + path, {
+    method, data, headers: { Origin: origin },
+  })
+  const workspace = JSON.parse(database.prepare('SELECT value FROM workspace WHERE id=1').get().value)
+  const venue = workspace.events.find(event => event.id === eventId).published.venue
+  const layout = JSON.stringify([venue.id, venue.sections.map(section =>
+    [section.key, section.name, section.rowLayout || [section.rows, section.width, section.aisle]])])
+  const ticket = { id: 'stable-seat-fixture', email: recipient, emailVerificationToken: 'b'.repeat(64),
+    lastName: 'Тестова', firstName: 'Анна', middleName: '', phone: '+79001234567',
+    places: seatIds.map(id => ({ id })) }
+  const order = await post('/api/bookings', { eventId, layout, ticket, consent: true })
+  expect((await order.json()).result).toBe('pending')
+  const mailCode = () => mail.codes.findLast(entry => entry.email === recipient)?.code
+  expect(mailCode()).toMatch(/^\d{6}$/)
+  const confirmation = await post('/api/bookings/checkout', { id: ticket.id, token: ticket.emailVerificationToken,
+    action: 'confirm', code: mailCode() })
+  expect((await confirmation.json()).result).toBe('saved')
+  await expect.poll(() => mail.tickets.find(entry => entry.email === recipient)?.entries.length).toBe(2)
+  const entries = mail.tickets.find(entry => entry.email === recipient).entries
+  const [removed, remaining] = entries
+  const number = page.locator('#invitation-code')
+  const qr = page.locator('#invitation-qr')
+  await page.goto(remaining.link)
+  await expect(qr).toBeVisible()
+  await expect(number).toHaveText('№ ' + remaining.record.id)
+  const originalImage = await qr.evaluate(canvas => canvas.toDataURL())
+
+  const cancellation = await post('/api/bookings/manage', { token: remaining.manageToken, seats: [seatIds[0]] }, 'DELETE')
+  expect(cancellation.ok()).toBe(true)
+  expect((await cancellation.json()).cancelled.map(place => place.id)).toEqual([seatIds[0]])
+  expect((await post('/api/tickets/claim', { token: removed.token })).status()).toBe(404)
+
+  // Simulate recovery on an empty browser, not a local copy with the original number.
+  await page.evaluate(() => localStorage.clear())
+  const priorCodeCount = mail.codes.filter(entry => entry.email === recipient).length
+  await page.goto(origin + '/hall.html?event=' + eventId)
+  await page.locator('#open-saved-tickets').click()
+  await page.locator('#recover-email').fill(recipient)
+  await page.locator('#recover-ticket-form button[type=submit]').click()
+  const code = page.getByRole('textbox', { name: 'Код из письма', exact: true })
+  await expect(code).toBeVisible()
+  expect(mail.codes.filter(entry => entry.email === recipient).length).toBe(priorCodeCount + 1)
+  await code.fill(mailCode())
+  await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click()
+  const results = page.locator('#saved-tickets-list')
+  await expect(results.locator('.saved-ticket')).toHaveCount(1)
+  await expect(results).toContainText('место 5')
+  await expect(results).not.toContainText('место 4')
+  await results.getByRole('button', { name: 'Открыть приглашение', exact: true }).click()
+  await expect(qr).toBeVisible()
+  await expect(number).toHaveText('№ ' + remaining.record.id)
+  expect((await qr.evaluate(canvas => canvas.toDataURL())) === originalImage).toBe(true)
+})
