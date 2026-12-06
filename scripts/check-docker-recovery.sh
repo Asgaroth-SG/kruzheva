@@ -109,3 +109,35 @@ cmp "$scratch/invitation" "$second/dist/invitation.html"
 grep -qiE '^x-robots-tag:.*noindex' "$scratch/headers"
 grep -qiE '^content-security-policy:.*script-src' "$scratch/headers"
 echo 'Verified packaged Compose deployment, trusted local HTTPS, API without published port, and SQLite restoration.'
+
+# Rehearse switching back to the currently deployed demo API image. Keep the
+# restored bind mount in place: a code rollback must not rewind its bookings.
+baseline=1904a0f6bf6d02aa3afe9dfa8770ff89236565b7
+git -C "$root" merge-base --is-ancestor "$baseline" HEAD
+mkdir "$scratch/baseline"
+bash "$root/scripts/package-kruzheva.sh" "$baseline" > "$scratch/old.tar.gz"
+tar --no-same-owner -xzf "$scratch/old.tar.gz" -C "$scratch/baseline"
+old_path="$scratch/baseline/kruzheva"
+docker build --tag "$tag-rollback:local" -f "$old_path/server/Dockerfile" "$old_path"
+docker tag kruzheva-api:local "$tag-candidate:local"
+old_id=$(docker image inspect --format '{{.Id}}' "$tag-rollback:local")
+candidate_id=$(docker image inspect --format '{{.Id}}' "$tag-candidate:local")
+test "$old_id" != "$candidate_id"
+
+switch_api() {
+  local image=$1 expected=$2 started actual inner
+  started=$(date +%s)
+  compose "$tag-restored" "$second" stop --timeout 5 kruzheva-api
+  docker tag "$image" kruzheva-api:local
+  compose "$tag-restored" "$second" up -d --force-recreate --no-deps --no-build kruzheva-api
+  ready
+  inner=$(compose "$tag-restored" "$second" ps -q kruzheva-api)
+  test -n "$inner"
+  actual=$(docker inspect --format '{{.Image}}' "$inner")
+  test "$actual" = "$expected"
+  python3 "$root/scripts/docker-recovery-fixture.py" verify
+  printf 'Verified %s against the unchanged restored volume in %s s.\n' "$image" "$(( $(date +%s) - started ))"
+}
+
+switch_api "$tag-rollback:local" "$old_id"
+switch_api "$tag-candidate:local" "$candidate_id"
