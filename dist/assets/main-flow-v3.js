@@ -28,7 +28,7 @@ async function initializePublicPage() {
         finishPageLoading();
       }
     }
-    await import("./booking-flow-v3.js?v=stable-seat-number");
+    await import("./booking-flow-v3.js?v=entry-copy");
     hall.hidden = false;
   }
 }

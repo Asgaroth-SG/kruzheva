@@ -4,7 +4,7 @@ import { eventStatusLabels, watchEventStatus } from "./event-status.js";
 import { readLocalInvitation } from "./invitation-navigation.js?v=manage-booking";
 import {
   downloadInvitation, drawInvitationQr, invitationEventLine, invitationPalette, invitationTitleFont, loadInvitationPhoto, seatLocation,
-} from "./invitation-design.js?v=ticket-png";
+} from "./invitation-design.js?v=entry-copy";
 
 const get = id => document.getElementById(id);
 const lastTicketKey = "kruzheva-last-emailed-ticket-v1";
@@ -76,6 +76,9 @@ async function showInvitation(data) {
   get("invitation-status").hidden = true;
   get("invitation-content").hidden = false;
   document.title = "Приглашение — " + (event.title || "Кружева");
+  if (!preview && document.activeElement === document.body) {
+    get("invitation-title").focus({ preventScroll: true });
+  }
 }
 
 const verificationTimeout = () => AbortSignal.timeout(12000);

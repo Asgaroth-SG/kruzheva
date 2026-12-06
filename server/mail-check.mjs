@@ -18,6 +18,15 @@ const mail = await buildTicketMail('anna@example.ru', records.map((record, index
 assert.equal(mail.to, 'anna@example.ru')
 assert.match(mail.text, /Иванова Анна/)
 assert.match(mail.text, /^Ваши приглашения · 2 места/)
+for (const body of [mail.text, mail.html]) {
+  assert.match(body, /На входе покажите приглашение на каждое место\./)
+  assert.doesNotMatch(body, /На входе покажите QR-код/)
+}
+const single = await buildTicketMail('anna@example.ru', [{ record: records[0], event, link: links[0] }])
+for (const body of [single.text, single.html]) {
+  assert.match(body, /На входе покажите приглашение\./)
+  assert.doesNotMatch(body, /На входе покажите QR-код/)
+}
 assert.ok(mail.text.includes('17 мая 2027 в 17:00'))
 assert.ok(mail.html.includes(event.venue.address))
 assert.equal(mail.html.split(manageLink).length - 1, 1)

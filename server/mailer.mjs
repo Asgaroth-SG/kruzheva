@@ -215,7 +215,7 @@ async function ticketImage(record, event, title, whenAndWhere, qr, qrSize) {
     <path d="M${divider} 12V${height - 12}" stroke="${stubText}" stroke-opacity=".38" stroke-dasharray="4 5"/>
     ${lines.join('')}
     <text x="${stubX}" y="${qrTop + qrSize + 26}" fill="${stubText}" text-anchor="middle" font-family="DejaVu Sans" font-size="17">№ ${escapeHtml(record.id)}</text>
-    <text x="${stubX}" y="${qrTop + qrSize + 53}" fill="${stubText}" text-anchor="middle" font-family="DejaVu Sans" font-size="18">Покажите код на входе</text>
+    <text x="${stubX}" y="${qrTop + qrSize + 53}" fill="${stubText}" text-anchor="middle" font-family="DejaVu Sans" font-size="18">Покажите приглашение на входе</text>
     </g>
   </svg>`
 
@@ -291,8 +291,8 @@ export async function buildTicketMail(recipient, entries, recovery = false) {
   const unit = { one: 'место', few: 'места', many: 'мест', other: 'места' }[new Intl.PluralRules('ru').select(placeCount)]
   const heading = (placeCount === 1 ? 'Ваше приглашение' : 'Ваши приглашения') + ` · ${placeCount} ${unit}`
   const hint = placeCount === 1
-    ? 'На входе покажите QR-код. Приглашение можно заранее сохранить из вложения.'
-    : 'На входе покажите QR-код для каждого места. Приглашения можно заранее сохранить из вложений.'
+    ? 'На входе покажите приглашение. Его можно заранее сохранить из вложения.'
+    : 'На входе покажите приглашение на каждое место. Их можно заранее сохранить из вложений.'
   const footer = 'Если вы не оформляли приглашение, проигнорируйте письмо.'
   const sections = Array.from(groups.values(), ({ event, guest, tickets, manageLink }, index) => {
     const title = event.title || 'Концерт «Кружева»'

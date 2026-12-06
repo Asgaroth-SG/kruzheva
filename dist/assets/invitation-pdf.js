@@ -1,4 +1,4 @@
-import { invitationImage } from './invitation-design.js?v=ticket-png';
+import { invitationImage } from './invitation-design.js?v=entry-copy';
 
 const pageWidth = 595.28;
 const pageHeight = 841.89;

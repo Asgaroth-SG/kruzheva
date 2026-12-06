@@ -330,11 +330,14 @@ test('Приглашение: данные и QR скрыты, пока откр
     await expect(page.locator('#invitation-qr')).toBeHidden()
     await expect(page.locator('#invitation-guest')).toBeEmpty()
     await expect(page.locator('#invitation-save')).toBeHidden()
+    const home = page.getByRole('link', { name: 'На главную' })
+    await home.focus()
     release()
     await expect(page.locator('#invitation-status')).toBeHidden()
     await expect(page.locator('#invitation-guest')).toHaveText('Проверочный зритель')
     await expect(page.locator('#invitation-qr')).toBeVisible()
     await expect(page.locator('#invitation-save')).toBeEnabled()
+    await expect(home).toBeFocused()
     await expect(page).toHaveURL(origin + '/invitation.html')
   } finally { release() }
 })
@@ -893,6 +896,20 @@ test('Зритель оформляет и открывает приглашен
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
   const recipient = 'keyboard-checkout@example.test'
   const hall = origin + '/hall.html?event=' + eventId
+  const cdp = await context.newCDPSession(page)
+  const accessible = async selector => {
+    const { root } = await cdp.send('DOM.getDocument')
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector })
+    const { nodes: [node] } = await cdp.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })
+    expect(node.ignored).toBe(false)
+    return node
+  }
+  const semantics = async (selector, role, name) => {
+    const node = await accessible(selector)
+    expect(node.role.value).toBe(role)
+    expect(node.name.value).toMatch(name)
+    return Object.fromEntries((node.properties || []).map(field => [field.name, field.value.value]))
+  }
   const seat = id => page.locator('button[data-seat="' + id + '"]')
   const tabTo = async (target, max = 24) => {
     await expect(target).toBeVisible()
@@ -915,7 +932,10 @@ test('Зритель оформляет и открывает приглашен
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await expect(seat('P-3-1')).toBeFocused()
+  const seatSelector = 'button[data-seat="P-3-1"]'
+  expect((await semantics(seatSelector, 'button', /Партер.*ряд 3.*место 1/i)).focused).toBe(true)
   await page.keyboard.press('Space')
+  expect((await semantics(seatSelector, 'button', /Партер.*ряд 3.*место 1/i)).pressed).toBe('true')
   await expect(page.locator('#cart-count')).toContainText('Выбрано 1')
   await tabTo(page.locator('#checkout'))
   await page.keyboard.press('Enter')
@@ -933,6 +953,7 @@ test('Зритель оформляет и открывает приглашен
   await type('Фамилия', 'Тестова')
   await type('Имя', 'Анна')
   await type('Номер телефона', '+7 (900) 123-45-67')
+  expect((await semantics('#guest-phone', 'textbox', /^Номер телефона$/)).required).toBe(true)
   await type('Адрес почты', recipient)
   await tabTo(page.locator('#guest-consent'))
   await page.keyboard.press('Space')
@@ -944,18 +965,25 @@ test('Зритель оформляет и открывает приглашен
   const code = page.getByRole('textbox', { name: 'Код из письма', exact: true })
   await expect(page.getByRole('heading', { name: 'Введите код из письма', exact: true })).toBeFocused()
   await tabTo(code)
+  expect((await semantics('#ticket-verification-code', 'textbox', /^Код из письма$/)).focused).toBe(true)
   const pin = mail.codes.find(item => item.email === recipient)?.code
   expect(pin).toMatch(/^\d{6}$/)
   expect(mail.tickets.some(item => item.email === recipient)).toBe(false)
   await page.keyboard.insertText(pin)
   await page.keyboard.press('Enter')
-  await expect(page.locator('#ticket-heading')).toBeVisible()
+  await expect(page.locator('#ticket-heading')).toBeFocused()
+  await semantics('#ticket-heading', 'heading', /Ваше приглашение оформлено/)
   await expect(page.locator('#seat-invitation-list > li')).toHaveCount(1)
   const open = page.getByRole('button', { name: /^Открыть приглашение: / })
   await tabTo(open)
   await page.keyboard.press('Enter')
   await expect(page.locator('#invitation-qr')).toBeVisible()
   await expect(page.locator('#invitation-guest')).toHaveText('Тестова Анна')
+  await expect(page.locator('#invitation-title')).toBeFocused({ timeout: 2000 })
+  expect((await semantics('#invitation-title', 'heading', /Проверочный концерт/)).focused).toBe(true)
+  await semantics('#invitation-qr', 'image', /^QR-код приглашения$/)
+  await expect(page.locator('#invitation-code')).toHaveText(/^№ [A-F0-9]+-1$/)
+  await expect(page.getByText('Покажите приглашение на входе', {exact:true})).toBeVisible()
 })
 
 test('Схема объясняет лимит четырёх мест за одно оформление', async ({ page }) => {
