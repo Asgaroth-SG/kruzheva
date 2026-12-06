@@ -10,9 +10,9 @@
   <script type="module" crossorigin src="./assets/modulepreload-polyfill-B5Qt9EMX.js"></script>
   <script type="module" crossorigin src="./assets/ui-CaFGTS1W.js"></script>
   <script type="module" crossorigin src="./assets/demo-events-flow-v3.js"></script>
-  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=text-01"></script>
+  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=a11y-status"></script>
   <link rel="modulepreload" crossorigin href="./assets/demo-hall-flow-v3.js?v=perf-snapshot">
-  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=perf-snapshot">
+  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=a11y-status">
   <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
   <link rel="stylesheet" crossorigin href="./assets/600-DlkEpjBe.css">
   <link rel="stylesheet" crossorigin href="./assets/latin-400-CZaoA-K1.css">
@@ -93,10 +93,10 @@
         </div>
         <div class="map-scroll" id="map-scroll" aria-label="Схема мест, прокручивается по горизонтали"><div class="seat-plan" id="seat-plan" role="group" aria-label="Места на схеме" aria-describedby="seat-keyboard-help"><div class="stage">Сцена</div><div id="sections"></div></div></div>
         <p class="map-hint keyboard-map-hint" id="seat-keyboard-help">На клавиатуре: стрелки перемещают фокус, Пробел или Enter выбирают и снимают место. Tab переводит к следующему элементу.</p>
-        <p class="map-hint">Прокрутите схему, чтобы увидеть другие места.</p>
+        <p class="map-hint" id="seat-pan-help">Прокрутите схему, чтобы увидеть другие места.</p>
       </div>
       <aside class="cart glass" id="cart" aria-label="Выбранные места">
-        <div class="cart-header flex items-center justify-between"><h3><i data-icon="ticket"></i> Ваши места</h3><span id="cart-count" aria-live="polite">Выбрано 0 из 4 мест</span><button id="mobile-cart-toggle" type="button" aria-expanded="false" aria-controls="seat-list" aria-label="Показать выбранные места">⌃</button></div>
+        <div class="cart-header flex items-center justify-between"><h3><i data-icon="ticket"></i> Ваши места</h3><span id="cart-count" role="status">Выбрано 0 из 4 мест</span><button id="mobile-cart-toggle" type="button" aria-expanded="false" aria-controls="seat-list" aria-label="Показать выбранные места">⌃</button></div>
         <p id="empty-cart">Нажмите на свободное кресло на схеме.</p>
         <ul id="seat-list"></ul>
         <div class="cart-total flex items-center justify-between"><span>Вход по приглашениям</span><strong>Бесплатно</strong></div>

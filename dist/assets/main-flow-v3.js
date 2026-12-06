@@ -28,7 +28,7 @@ async function initializePublicPage() {
         finishPageLoading();
       }
     }
-    await import("./booking-flow-v3.js?v=perf-snapshot");
+    await import("./booking-flow-v3.js?v=a11y-status");
     hall.hidden = false;
   }
 }

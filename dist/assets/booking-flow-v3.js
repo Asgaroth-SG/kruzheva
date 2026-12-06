@@ -214,14 +214,16 @@ function updateBookingSummary() {
 }
 function F() {
   o("#empty-cart").hidden = l.size > 0;
-  o("#cart-count").textContent = "Выбрано " + l.size + " из 4 мест";
+  const count = o("#cart-count");
+  const countText = "Выбрано " + l.size + " из 4 мест";
+  if (count.textContent !== countText) count.textContent = countText;
   P.disabled = bookingClosed || bookingUnavailable || l.size === 0 || bookingInProgress;
   if (bookingUnavailable) P.textContent = "Оформление недоступно";
   else P.textContent = l.size > 1 ? "Получить приглашения" : "Получить приглашение";
   Vt.classList.toggle("mobile-cart", wt.matches && l.size > 0);
   if (k.open && !st.hidden) updateBookingSummary();
 }
-wt.addEventListener("change",F);function Ut(t){l.set(t.id,t);const e=d("li","cart-item"),n=d("button","icon-button");n.type="button",n.innerHTML=E("close"),n.setAttribute("aria-label","Убрать "+y(t)),n.addEventListener("click",()=>{Q(t),t.button.focus({preventScroll:!0})}),e.append(d("span","",y(t)),n),t.cartItem=e,It.append(e),[...l.values()].sort(comparePlaces).forEach(seat=>It.append(seat.cartItem)),O(t),F()}function Q(t){l.delete(t.id);const e=t.cartItem;e.querySelector("button").disabled=!0,e.setAttribute("aria-hidden","true"),gt.matches?e.remove():e.animate([{maxHeight:e.offsetHeight+"px",opacity:1},{maxHeight:"0px",opacity:0,paddingBlock:"0px",marginTop:"-7px",transform:"translateX(8px)"}],{duration:210,easing:"ease-in",fill:"forwards"}).finished.then(()=>e.remove()).catch(()=>e.remove()),O(t),F()}function Lt(t){if(t.disabled)return;const e=L.get(t.dataset.seat);w.textContent=y(e),w.hidden=!1;const n=t.getBoundingClientRect(),s=Math.max(7,Math.min(innerWidth-w.offsetWidth-7,n.left+(n.width-w.offsetWidth)/2));w.style.left=s+"px",w.style.top=(n.top>42?n.top-w.offsetHeight-7:n.bottom+7)+"px"}
+wt.addEventListener("change",F);function Ut(t){l.set(t.id,t);const e=d("li","cart-item"),n=d("button","icon-button");n.type="button",n.innerHTML=E("close"),n.setAttribute("aria-label","Убрать "+y(t)),n.addEventListener("click",()=>{Q(t),t.button.focus({preventScroll:!0})}),e.append(d("span","",y(t)),n),t.cartItem=e,It.append(e),[...l.values()].sort(comparePlaces).forEach(seat=>It.append(seat.cartItem)),O(t),F()}function Q(t, render=true){l.delete(t.id);const e=t.cartItem;e.querySelector("button").disabled=!0,e.setAttribute("aria-hidden","true"),gt.matches?e.remove():e.animate([{maxHeight:e.offsetHeight+"px",opacity:1},{maxHeight:"0px",opacity:0,paddingBlock:"0px",marginTop:"-7px",transform:"translateX(8px)"}],{duration:210,easing:"ease-in",fill:"forwards"}).finished.then(()=>e.remove()).catch(()=>e.remove()),O(t),render&&F()}function Lt(t){if(t.disabled)return;const e=L.get(t.dataset.seat);w.textContent=y(e),w.hidden=!1;const n=t.getBoundingClientRect(),s=Math.max(7,Math.min(innerWidth-w.offsetWidth-7,n.left+(n.width-w.offsetWidth)/2));w.style.left=s+"px",w.style.top=(n.top>42?n.top-w.offsetHeight-7:n.bottom+7)+"px"}
 const sectorFilter = o("#sector-filter");
 const overviewButton = o("#hall-overview");
 let lastSector = T[0];
@@ -327,7 +329,7 @@ function selectSector(section) {
 }
 overviewButton.addEventListener("click", () => selectSector(wt.matches ? undefined : z ? undefined : lastSector));
 function updateMapHint() {
-  const hint = document.querySelector(".map-hint");
+  const hint = o("#seat-pan-help");
   if (hint) hint.textContent = wt.matches && !z && j === "auto" && pinchScale === null
     ? "Нажмите на нужную область или разведите два пальца, чтобы увеличить схему."
     : "Прокрутите схему, чтобы увидеть другие места.";
@@ -444,12 +446,24 @@ function W() {
   const previousFocus = seatFocus();
   kt();
   const preserveFormSelection = serverCheckout && k.open && !st.hidden;
+  const removed = [];
   for (const seat of L.values()) {
     if (!preserveFormSelection && l.has(seat.id) &&
-        (S.has(seat.id) || K.has(seat.id) || temporarilyHeld.has(seat.id))) Q(seat);
+        (S.has(seat.id) || K.has(seat.id) || temporarilyHeld.has(seat.id))) {
+      removed.push(seat);
+      Q(seat, false);
+    }
     O(seat);
   }
   if (seatMapMounted) refreshSeatTabStop(previousFocus);
+  if (removed.length) {
+    F();
+    if (!k.open && !bookingClosed && !bookingInProgress) {
+      Ht(removed.length === 1
+        ? y(removed[0]) + ": место больше недоступно и снято с выбора."
+        : "Некоторые выбранные места стали недоступны и сняты с выбора.");
+    }
+  }
 }addEventListener("storage",t=>{t.key!==it&&t.key!==Dt||(W(),k.open&&!st.hidden&&(updateBookingSummary(),bookingNotice("Схема зала изменилась. Проверьте выбранные места.", "warning")))});let periodicSeatRefresh = null;
 function pollSeats() {
   if (!a?.id || document.hidden || periodicSeatRefresh) return;
