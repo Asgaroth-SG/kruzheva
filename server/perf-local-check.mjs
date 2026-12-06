@@ -1,81 +1,247 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { registerHooks } from 'node:module'
+import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { Server } from 'node:net'
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-Object.assign(process.env, {
-  PORT: '0', DB_PATH: ':memory:', SITE_ORIGIN: 'http://127.0.0.1',
-  SMTP_ENABLED: 'false', ADMIN_PASSWORD: 'local-perf-fixture-only',
-})
-const originalListen = Server.prototype.listen
-let app
-Server.prototype.listen = function(port, host, onListening) {
-  if (port !== 0 || host !== '0.0.0.0') throw new Error('Unexpected non-isolated listener')
-  return originalListen.call(this, 0, '127.0.0.1', onListening)
-}
-try {
-  app = await import('./index.mjs')
-} finally { Server.prototype.listen = originalListen }
-const { server, database } = app
-if (!server.listening) await once(server, 'listening')
-if (server.address().address !== '127.0.0.1') throw Error('Not loopback')
-const origin = 'http://127.0.0.1:' + server.address().port
+const fixtureOrigin = 'http://127.0.0.1'
+const fixtureHall = 'fixture-hall'
+const fixtureEvent = 'fixture-0'
 const sections = ['A','B','C','D'].map(key => ({ key, name: key, rows: 15, width: 20 }))
-const venue = { id: 'fixture-hall', name: 'Тестовый зал', sections }
-const date = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10)
-const events = Array.from({ length: 4 }, (_, i) => {
-  const essential = { id: 'fixture-' + i, title: 'Тест', date, time: '19:00', theme: {} }
-  return { ...essential, venueId: venue.id, published: { ...essential, venue } }
-})
-database.prepare('UPDATE workspace SET value=?, revision=1 WHERE id=1').run(JSON.stringify({
-  activeEventId: 'fixture-0', events, venues: [venue],
-}))
-const insert = database.prepare('INSERT INTO blocks(event_id, seat_id, value) VALUES (?,?,?)')
-for (const event of events) for (const { key } of sections) for (let row = 1; row <= 15; row++) {
-  for (let number = 1; number <= 4; number++) {
-    const id = key + '-' + row + '-' + number
-    insert.run(event.id, id, JSON.stringify({ id, section: key, row, number }))
+const layout = JSON.stringify([fixtureHall, sections.map(({ key, name, rows, width }) =>
+  [key, name, [rows, width, null]])])
+
+async function serveFixture() {
+  // Replace the module before loading the app, so a real SMTP transport is never created.
+  const mailbox = globalThis.perfFixtureMailbox = { codes: new Map(), tickets: [] }
+  const inMemoryMailer = 'data:text/javascript,' + encodeURIComponent([
+    'const mailbox = globalThis.perfFixtureMailbox',
+    'export const mailEnabled = true',
+    'export async function sendEmailVerificationCode(email, code) { mailbox.codes.set(email, code) }',
+    'export async function sendTicketMail(email, entries) { mailbox.tickets.push({ email, count: entries.length }) }',
+    'export async function sendSupportMail() {}',
+    'export async function sendSupportConfirmation() {}',
+    'export async function sendCancellationMail() {}',
+  ].join('\n'))
+  registerHooks({
+    resolve(specifier, context, next) {
+      return specifier === './mailer.mjs' ? { url: inMemoryMailer, shortCircuit: true } : next(specifier, context)
+    },
+  })
+  Object.assign(process.env, {
+    PORT: '0', DB_PATH: ':memory:', SITE_ORIGIN: fixtureOrigin,
+    SMTP_ENABLED: 'false', ADMIN_PASSWORD: 'local-perf-fixture-only',
+  })
+  const originalListen = Server.prototype.listen
+  let app
+  Server.prototype.listen = function(port, host, onListening) {
+    if (port !== 0 || host !== '0.0.0.0') throw new Error('Unexpected non-isolated listener')
+    return originalListen.call(this, 0, '127.0.0.1', onListening)
+  }
+  try {
+    app = await import('./index.mjs')
+  } finally { Server.prototype.listen = originalListen }
+  const { server, database } = app
+  if (!server.listening) await once(server, 'listening')
+  if (server.address().address !== '127.0.0.1') throw Error('Not loopback')
+  const venue = { id: fixtureHall, name: 'Тестовый зал', sections }
+  const date = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10)
+  const events = Array.from({ length: 4 }, (_, i) => {
+    const essential = { id: 'fixture-' + i, title: 'Тест', date, time: '19:00', theme: {} }
+    return { ...essential, venueId: venue.id, published: { ...essential, venue } }
+  })
+  database.prepare('UPDATE workspace SET value=?, revision=1 WHERE id=1').run(JSON.stringify({
+    activeEventId: 'fixture-0', events, venues: [venue],
+  }))
+  const insert = database.prepare('INSERT INTO blocks(event_id, seat_id, value) VALUES (?,?,?)')
+  for (const event of events) for (const { key } of sections) for (let row = 1; row <= 15; row++) {
+    for (let number = 1; number <= 4; number++) {
+      const id = key + '-' + row + '-' + number
+      insert.run(event.id, id, JSON.stringify({ id, section: key, row, number }))
+    }
+  }
+  const delay = monitorEventLoopDelay({ resolution: 10 })
+  let started
+  let cpu
+  let stopping = false
+  const stop = async () => {
+    if (stopping) return
+    stopping = true
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+    database.close()
+    if (process.connected) process.disconnect()
+  }
+  process.once('disconnect', stop)
+  process.on('message', command => {
+    if (command === 'stop') {
+      void stop()
+    } else if (command?.codeFor) {
+      process.send({ code: mailbox.codes.get(command.codeFor) })
+    } else if (command?.verifyBooking) {
+      const row = database.prepare('SELECT value FROM reservations WHERE id=? AND event_id=?')
+        .get(command.verifyBooking, fixtureEvent)
+      const links = database.prepare('SELECT count(*) AS count FROM ticket_links WHERE reservation_id=?')
+        .get(command.verifyBooking)
+      const count = database.prepare('SELECT count(*) AS count FROM reservations WHERE event_id=?').get(fixtureEvent)
+      const ticketMail = mailbox.tickets.filter(item => item.email === command.email)
+      process.send({
+        bookings: count.count, sameReservation: Boolean(row),
+        seats: row ? JSON.parse(row.value).places.map(place => place.id) : [],
+        links: links.count, ticketMail,
+      })
+    } else if (command === 'start') {
+      delay.reset()
+      delay.enable()
+      cpu = process.cpuUsage()
+      started = performance.now()
+      process.send({ started: true })
+    } else if (command === 'finish') {
+      const elapsedMs = performance.now() - started
+      const usage = process.cpuUsage(cpu)
+      delay.disable()
+      process.send({
+        serverCpuPct: round((usage.user + usage.system) / elapsedMs / 10),
+        loopP95Ms: round(delay.percentile(95) / 1e6),
+        loopMaxMs: round(delay.max / 1e6),
+      })
+    }
+  })
+  process.send({ port: server.address().port })
+}
+
+const paths = ['/api/public?occupancy=hall&event=fixture-0', '/api/public/seats?event=fixture-0']
+const round = value => Math.round(value * 10) / 10
+const percentile = (samples, p) => {
+  const values = [...samples].sort((a, b) => a - b)
+  return values.length ? round(values[Math.ceil(values.length * p) - 1]) : null
+}
+const durationSeconds = 15
+const maxInFlight = 24
+
+async function requestFixture(origin, kind) {
+  const start = performance.now()
+  const response = await fetch(origin + paths[kind], {
+    redirect: 'error', signal: AbortSignal.timeout(3500),
+  })
+  const body = await response.text()
+  const data = JSON.parse(body)
+  const correct = kind === 0
+    ? data.workspace?.events?.length === 4 && Object.keys(data.blocks).length === 1 && data.blocks['fixture-0']?.filter(seat => Number(seat.number) <= 4).length === 240
+    : data.blocks?.filter(seat => Number(seat.number) <= 4).length === 240
+  if (!response.ok || !correct) throw Error('Incorrect fixture response')
+  return { latency: performance.now() - start, bytes: Buffer.byteLength(body) }
+}
+
+async function checkCheckout(origin, exchange, stage) {
+  const post = async (path, data) => {
+    const response = await fetch(origin + path, {
+      method: 'POST', headers: { Origin: fixtureOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(data), redirect: 'error', signal: AbortSignal.timeout(3500),
+    })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  const id = randomBytes(8).toString('hex')
+  const token = randomBytes(32).toString('hex')
+  const email = 'stage-' + stage + '@example.test'
+  const seats = [5, 6, 7, 8].map(n => 'A-' + stage + '-' + n)
+  const ticket = {
+    id, emailVerificationToken: token, email, firstName: 'Тестовый', lastName: 'Зритель',
+    middleName: '', phone: '+70000000001', places: seats.map(id => ({ id })),
+  }
+  const pending = await post('/api/bookings', { eventId: fixtureEvent, layout, ticket, consent: true })
+  assert.equal(pending.result, 'pending')
+  const { code } = await exchange({ codeFor: email })
+  assert.match(code, /^\d{6}$/)
+  const confirm = () => post('/api/bookings/checkout', { id, token, code, action: 'confirm' })
+  for (const result of await Promise.all([confirm(), confirm()])) {
+    assert.equal(result.result, 'saved')
+    assert.deepEqual(result.ticket.places.map(place => place.id), seats)
+  }
+  const checked = await exchange({ verifyBooking: id, email })
+  assert.deepEqual(checked, {
+    bookings: stage, sameReservation: true, seats, links: 4, ticketMail: [{ email, count: 4 }],
+  })
+}
+
+async function runBenchmark() {
+  const child = fork(new URL(import.meta.url), [], { execArgv: [] })
+  const finished = once(child, 'exit')
+  const watchdog = setTimeout(() => child.kill('SIGKILL'), 75000)
+  const receive = async command => {
+    const message = once(child, 'message')
+    if (command) child.send(command)
+    return Promise.race([
+      message.then(([value]) => value),
+      finished.then(([code]) => { throw Error('Fixture exited early: ' + code) }),
+    ])
+  }
+  try {
+    const { port } = await receive()
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid fixture port')
+    const origin = fixtureOrigin + ':' + port
+    for (let i = 0; i < 10; i++) await requestFixture(origin, i % 2)
+    let stage = 0
+    for (const rate of [10, 30, 60]) {
+      await receive('start')
+      const pending = new Set()
+      const results = [[], []]
+      const scheduleLag = []
+      const start = performance.now()
+      const planned = rate * durationSeconds
+      let errors = 0
+      let skipped = 0
+      stage++
+      const checkout = sleep(durationSeconds * 500).then(() => checkCheckout(origin, receive, stage))
+        .then(() => null, error => error)
+      for (let i = 0; i < planned; i++) {
+        const due = start + i * 1000 / rate
+        const wait = due - performance.now()
+        if (wait >= 1) await sleep(wait)
+        const lag = performance.now() - due
+        scheduleLag.push(Math.max(0, lag))
+        // Do not turn a delayed load generator into a burst.
+        if (pending.size >= maxInFlight || lag >= 1000 / rate) {
+          skipped++
+          continue
+        }
+        const kind = i % 5 === 0 ? 0 : 1
+        const request = requestFixture(origin, kind)
+          .then(result => results[kind].push(result), () => errors++)
+          .finally(() => pending.delete(request))
+        pending.add(request)
+      }
+      await Promise.all(pending)
+      await sleep(Math.max(0, start + durationSeconds * 1000 - performance.now()))
+      const checkoutError = await checkout
+      const health = await receive('finish')
+      const [hall, seats] = results.map(samples => ({
+        ok: samples.length,
+        p50Ms: percentile(samples.map(s => s.latency), .5),
+        p95Ms: percentile(samples.map(s => s.latency), .95),
+        minBytes: samples.length ? Math.min(...samples.map(s => s.bytes)) : null,
+        maxBytes: samples.length ? Math.max(...samples.map(s => s.bytes)) : null,
+      }))
+      console.log(JSON.stringify({
+        targetPerSecond: rate, durationSeconds, planned, errors, skipped,
+        completedPerSecond: round((hall.ok + seats.ok) * 1000 / (performance.now() - start)),
+        generatorLagP95Ms: percentile(scheduleLag, .95), checkout: checkoutError ? 'failed' : 'ok',
+        hall, seats, ...health,
+      }))
+      if (errors || skipped || checkoutError) process.exitCode = 1
+      if (checkoutError) console.error(checkoutError.message)
+    }
+  } finally {
+    if (child.connected) child.send('stop')
+    const [code] = await finished
+    clearTimeout(watchdog)
+    if (code !== 0) process.exitCode = 1
   }
 }
 
-const delay = monitorEventLoopDelay({ resolution: 10 })
-const phase = async (label, path, clients) => {
-  const latencies = []
-  let bytes
-  let errors = 0
-  delay.reset()
-  delay.enable()
-  await Promise.all(Array.from({ length: clients }, async (_, i) => {
-    await sleep(i * 5)
-    const start = performance.now()
-    try {
-      const response = await fetch(origin + path, { signal: AbortSignal.timeout(3500) })
-      const body = await response.text()
-      const data = JSON.parse(body)
-      const correct = path.includes('/seats')
-        ? data.blocks?.length === 240
-        : path.includes('occupancy=hall')
-          ? data.workspace?.events?.length === 4 && Object.keys(data.blocks).length === 1 && data.blocks['fixture-0']?.length === 240
-          : data.workspace?.events?.length === 4 && Object.keys(data.blocks).length === 4
-      if (!response.ok || !correct) throw Error('Incorrect response')
-      bytes = Buffer.byteLength(body)
-      latencies.push(performance.now() - start)
-    } catch { errors++ }
-  }))
-  delay.disable()
-  latencies.sort((a,b) => a-b)
-  console.log(JSON.stringify({ label, clients, errors, bytes,
-    p50: +latencies[Math.ceil(latencies.length*.5)-1]?.toFixed(1), p95: +latencies[Math.ceil(latencies.length*.95)-1]?.toFixed(1),
-    eventLoopMaxMs: +(delay.max/1e6).toFixed(1) }))
-  if (errors) process.exitCode = 1
-}
-try {
-  for (let i=0;i<5;i++) await (await fetch(origin + '/api/public')).text()
-  await phase('initial snapshot', '/api/public', 50)
-  await phase('hall snapshot', '/api/public?occupancy=hall&event=fixture-0', 50)
-  await phase('seat refresh', '/api/public/seats?event=fixture-0', 50)
-} finally {
-  server.closeAllConnections()
-  await new Promise(resolve => server.close(resolve))
-  database.close()
-}
+if (process.send) await serveFixture()
+else await runBenchmark()
