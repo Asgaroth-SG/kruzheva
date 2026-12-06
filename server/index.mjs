@@ -640,7 +640,7 @@ function validateBackupPlaces(workspace, bookings, blocks) {
   }
 }
 
-function publicState() {
+function publicState(params) {
   const { workspace, revision } = readWorkspace()
   const now = Date.now()
   const events = workspace.events.filter((event) => event.published).map((event) => ({
@@ -649,14 +649,25 @@ function publicState() {
   }))
   const publishedIds = new Set(events.map((event) => event.id))
   const venues = [...new Map(events.filter((event) => event.published.venue).map((event) => [event.published.venue.id, event.published.venue])).values()]
-  const visibleByEvent = (table, project) => Object.fromEntries(Object.entries(allByEvent(table))
-    .filter(([id]) => publishedIds.has(id))
-    .map(([id, rows]) => [id, rows.map(project)]))
+  const activeEventId = publishedIds.has(workspace.activeEventId) ? workspace.activeEventId : null
+  const hallOnly = params?.get('occupancy') === 'hall'
+  const hallId = hallOnly ? (params.get('event') || activeEventId) : null
+  const visibleByEvent = (table, project) => {
+    if (hallOnly) {
+      // Only a published event can contribute attendance data to a public response.
+      if (!publishedIds.has(hallId)) return {}
+      const rows = rowsByEvent(table, hallId)
+      return rows.length ? Object.fromEntries([[hallId, rows.map(project)]]) : {}
+    }
+    return Object.fromEntries(Object.entries(allByEvent(table))
+      .filter(([id]) => publishedIds.has(id))
+      .map(([id, rows]) => [id, rows.map(project)]))
+  }
   return {
     revision,
     mailEnabled,
     eventTimeZone,
-    workspace: { activeEventId: publishedIds.has(workspace.activeEventId) ? workspace.activeEventId : null, venues, events },
+    workspace: { activeEventId, venues, events },
     reservations: visibleByEvent('reservations', (row) => ({ id: row.id, places: row.places })),
     blocks: visibleByEvent('blocks', ({ id, section, row, number }) => ({ id, section, row, number })),
   }
@@ -702,7 +713,7 @@ export const server = createServer(async (req, res) => {
       } catch (error) { logMailFailure('support_confirmation', error, correlationId) }
       return send(res, 200, { ok: true, reference, confirmationSent })
     }
-    if (path === '/api/public' && req.method === 'GET') return send(res, 200, publicState())
+    if (path === '/api/public' && req.method === 'GET') return send(res, 200, publicState(url.searchParams))
     if (path === '/api/public/seats' && req.method === 'GET') {
       const eventId = url.searchParams.get('event')
       const event = publishedEvent(eventId)

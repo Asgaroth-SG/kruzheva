@@ -359,6 +359,10 @@ test('Кабинет сохраняет контакты ВКонтакте и �
     await page.goto(contacts)
     await expect(page.locator('#contact-venue-vk-link').locator('..')).not.toBeVisible()
     await expect(page.locator('#contact-venue-vk-link')).toHaveAttribute('href', '#')
+    await page.goto(origin + '/hall.html?event=' + event.id)
+    await expect(page.locator('#hall-venue-vk')).toBeHidden()
+    await expect(page.locator('#hall-venue-vk')).toHaveAttribute('href', '#')
+    await expect(page.locator('#hall-ensemble-vk')).toHaveAttribute('href', 'https://vk.ru/club2')
   } finally { reset.run(value, revision) }
 })
 
@@ -502,4 +506,79 @@ test('Схема объединяет фоновые обновления и н�
       return requests
     }).toBe(3)
   } finally { letOldResponseGo() }
+})
+
+test('Первый ответ схемы включает занятость только открытого опубликованного события', async ({ context, page }) => {
+  const { value, revision } = database.prepare('SELECT value,revision FROM workspace WHERE id=1').get()
+  const save = database.prepare('UPDATE workspace SET value=?, revision=? WHERE id=1')
+  const insert = database.prepare('INSERT INTO blocks(event_id,seat_id,value) VALUES (?,?,?)')
+  const remove = database.prepare('DELETE FROM blocks WHERE event_id=? AND seat_id=?')
+  const secondId = 'snapshot-other'
+  const draftId = 'snapshot-draft'
+  const workspace = JSON.parse(value)
+  const first = workspace.events[0]
+  workspace.events.push(
+    { ...first, id: secondId, published: { ...first.published, id: secondId } },
+    { ...first, id: draftId, published: null },
+  )
+  const block = id => JSON.stringify({ id, section: 'Партер', row: '1', number: Number(id.at(-1)) })
+  save.run(JSON.stringify(workspace), revision)
+  const seeded = [[eventId, 'P-1-2'], [secondId, 'P-1-3'], [draftId, 'P-1-4']]
+  for (const [id, seat] of seeded) insert.run(id, seat, block(seat))
+  try {
+    const snapshot = async query => {
+      const result = await context.request.get(origin + '/api/public' + query)
+      expect(result.ok()).toBe(true)
+      return result.json()
+    }
+    const full = await snapshot('')
+    const home = await snapshot('?occupancy=hall')
+    const scoped = await snapshot('?occupancy=hall&event=' + secondId)
+    const hidden = await snapshot('?occupancy=hall&event=' + draftId)
+    expect(Object.keys(full.blocks).sort()).toEqual([eventId, secondId].sort())
+    expect(Object.keys(home.blocks)).toEqual([eventId])
+    expect(Object.keys(scoped.blocks)).toEqual([secondId])
+    expect(hidden.blocks).toEqual({})
+    expect(hidden.reservations).toEqual({})
+    expect(scoped.workspace.events.map(event => event.id)).toEqual([eventId, secondId])
+
+    const request = page.waitForRequest(req => {
+      const url = new URL(req.url())
+      return url.pathname === '/api/public' && url.searchParams.get('occupancy') === 'hall' && url.searchParams.get('event') === secondId
+    })
+    await page.goto(origin + '/hall.html?event=' + secondId)
+    await request
+    await expect(page.locator('button[data-seat=P-1-3]')).toBeDisabled()
+    await expect(page.locator('button[data-seat=P-1-2]')).toBeEnabled()
+  } finally { for (const [id, seat] of seeded) remove.run(id, seat); save.run(value, revision) }
+})
+
+test('Новый серверный отсчёт на схеме не прибавляет время с открытия вкладки', async ({ page }) => {
+  await page.addInitScript(() => {
+    const clock = performance.now.bind(performance)
+    window.fixtureElapsed = 0
+    performance.now = () => clock() + window.fixtureElapsed
+  })
+  let imminent = false
+  await page.route('**/api/public/seats?*', async route => {
+    if (!imminent) return route.continue()
+    const upstream = await route.fetch()
+    const next = await upstream.json()
+    const now = Date.now()
+    next.timing = { evaluatedAt: now, startsAt: now + 60_000, endsAt: now + 120_000, bookingClosed: false }
+    await route.fulfill({ json: next })
+  })
+  await page.goto(origin + '/hall.html?event=' + eventId)
+  const seat = page.locator('button[data-seat=P-1-1]')
+  await expect(seat).toBeEnabled()
+  await seat.click()
+  await expect(page.locator('#checkout')).toBeEnabled()
+  imminent = true
+  await page.evaluate(async eventId => {
+    window.fixtureElapsed = 180_000
+    const { j: refresh } = await import('/assets/demo-events-flow-v3.js')
+    await refresh(eventId)
+  }, eventId)
+  await expect(page.locator('#hall-title')).toHaveText('Выберите места')
+  await expect(page.locator('#checkout')).toBeEnabled()
 })

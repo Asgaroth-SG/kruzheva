@@ -42,7 +42,7 @@ for (const [label, marker, api, expected] of [
 ]) {
   test(label, async ({ page }) => {
     await page.route('**/server-mode.json', route => marker ? route.fulfill(marker) : route.abort())
-    await page.route('**/api/public', route => route.fulfill(api))
+    await page.route(url => url.pathname === '/api/public', route => route.fulfill(api))
     await page.goto(origin + '/fixture.html')
     const result = await page.evaluate(async () => {
       const { i: initialize, a: isServer } = await import('/assets/demo-events-flow-v3.js')
@@ -59,7 +59,7 @@ for (const [label, marker, api, expected] of [
 
 test('hall shows load error and does not offer seats when data is unavailable', async ({ page }) => {
   await page.route('**/server-mode.json', route => route.fulfill(html(404)))
-  await page.route('**/api/public', route => route.fulfill(html(404)))
+  await page.route(url => url.pathname === '/api/public', route => route.fulfill(html(404)))
   await page.goto(origin + '/hall.html')
   await expect(page.getByText('Не удалось загрузить схему зала', { exact: true })).toBeVisible({ timeout: 5000 })
   await expect(page.locator('button.seat')).toHaveCount(0)

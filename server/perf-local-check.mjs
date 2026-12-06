@@ -52,7 +52,12 @@ const phase = async (label, path, clients) => {
       const response = await fetch(origin + path, { signal: AbortSignal.timeout(3500) })
       const body = await response.text()
       const data = JSON.parse(body)
-      if (!response.ok || !(path.includes('/seats') ? data.blocks?.length === 240 : data.workspace?.events?.length === 4)) throw Error('Incorrect response')
+      const correct = path.includes('/seats')
+        ? data.blocks?.length === 240
+        : path.includes('occupancy=hall')
+          ? data.workspace?.events?.length === 4 && Object.keys(data.blocks).length === 1 && data.blocks['fixture-0']?.length === 240
+          : data.workspace?.events?.length === 4 && Object.keys(data.blocks).length === 4
+      if (!response.ok || !correct) throw Error('Incorrect response')
       bytes = Buffer.byteLength(body)
       latencies.push(performance.now() - start)
     } catch { errors++ }
@@ -67,6 +72,7 @@ const phase = async (label, path, clients) => {
 try {
   for (let i=0;i<5;i++) await (await fetch(origin + '/api/public')).text()
   await phase('initial snapshot', '/api/public', 50)
+  await phase('hall snapshot', '/api/public?occupancy=hall&event=fixture-0', 50)
   await phase('seat refresh', '/api/public/seats?event=fixture-0', 50)
 } finally {
   server.closeAllConnections()

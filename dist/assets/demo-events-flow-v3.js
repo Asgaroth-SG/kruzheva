@@ -19,7 +19,11 @@ const I={id:"gubernatorsky",name:"Дворец «Губернаторский»"
   const demo = request("/server-mode.json")
     .then(async (response) => response.ok && isJson(response) && (await response.json())?.server === false)
     .catch(() => false);
-  const response = await request("/api/public");
+  const query = new URLSearchParams(location.search);
+  const event = query.get("event");
+  const isPublicHall = Boolean(document.getElementById("seat-plan")) && !query.get("venue");
+  const scope = isPublicHall ? "?occupancy=hall" + (event ? "&event=" + encodeURIComponent(event) : "") : "";
+  const response = await request("/api/public" + scope);
   if (response.status === 404 && await demo) return false;
   if (!response.ok || !isJson(response)) throw unavailable();
   const state = await response.json().catch(() => null);
@@ -36,6 +40,8 @@ const I={id:"gubernatorsky",name:"Дворец «Губернаторский»"
   return true;
 }
 async function Z(){if(!u)return!0;try{const e=await d("/api/admin/state");return eventTimeZone=e.eventTimeZone||eventTimeZone,j=!0,g=e.workspace,y=e.revision,m=e.reservations,f=e.blocks,!0}catch(e){if(e.status===401)return!1;throw e}}async function ie(e){return await d("/api/login","POST",{password:e}),Z()}const seatRequests = new Map();
+const timingReceipts = new WeakMap();
+export function timingReceipt(timing) { return timingReceipts.get(timing); }
 async function w(e) {
   if (!u) return;
   if (j) {
@@ -56,7 +62,10 @@ async function w(e) {
       m[e] = data.reservations;
       f[e] = data.blocks;
       const published = g.events.find(event => event.id === e)?.published;
-      if (published && data.timing) published.timing = data.timing;
+      if (published && data.timing && typeof data.timing === "object") {
+        timingReceipts.set(data.timing, performance.now());
+        published.timing = data.timing;
+      }
       dispatchEvent(new Event("kruzheva:data-updated"));
     })();
     return request.promise;
