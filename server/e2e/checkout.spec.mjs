@@ -1144,7 +1144,8 @@ test('организатор скачивает свежий список на �
       const frame = await entry.boundingBox()
       for (const action of [print, button]) {
         const bounds = await action.boundingBox()
-        expect(bounds.height).toBeGreaterThanOrEqual(44)
+        // Firefox geometry can be a fractional pixel short of the computed size.
+        expect(bounds.height).toBeGreaterThanOrEqual(43.99)
         expect(bounds.x).toBeGreaterThanOrEqual(frame.x)
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(frame.x + frame.width + 1)
       }
