@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { serializeEntryListCsv, serializeReservationsCsv } from '../dist/assets/reservations-csv.js'
+import { parseEntryCsv } from '../dist/assets/admin-entry-print.js'
 
 // Read quoted cells independently of the exporter; a bare separator or newline is only valid outside a cell.
 function parse(csv) {
@@ -111,3 +112,9 @@ assert.deepEqual(parse(entryList), [
 assert.doesNotMatch(entryList, /Иванова|guest@example|\+7 |internal-/)
 assert.equal(parse(serializeEntryListCsv([{ id: 'TESTMANUAL', places: [{ section: ' ＝1+1', row: 1, number: 1 }] }]))[1][1], "' ＝1+1")
 console.log('Entry list CSV checks passed')
+
+assert.deepEqual(parseEntryCsv(serializeEntryListCsv([online, manual])), parse(entryList).slice(1))
+assert.deepEqual(parseEntryCsv(serializeEntryListCsv([])), [])
+const escaped = [{ id: 'TEST', places: [{ section: 'Ложа; "А"\r\nБалкон', row: 'Б', number: 1 }] }]
+assert.deepEqual(parseEntryCsv(serializeEntryListCsv(escaped)), [['TEST', 'Ложа; "А"\r\nБалкон', 'Б', '1']])
+assert.throws(() => parseEntryCsv(serializeEntryListCsv([]) + '\r\n"bad";'))

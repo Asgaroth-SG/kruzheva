@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Список для входа — Кружева</title>
+  <link rel="stylesheet" href="./assets/admin-entry-print.css?v=1">
+  <script type="module" src="./assets/admin-entry-print.js?v=1"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Список для входа</h1>
+      <div class="actions">
+        <a href="./admin.html">В кабинет организатора</a>
+        <button id="print" type="button" disabled>Распечатать</button>
+      </div>
+      <p class="hint">Если приглашения выдали или отменили, откройте свежий список перед печатью.</p>
+    </header>
+    <p id="entry-print-status" role="status">Загружаем список…</p>
+    <table id="entry-print-list" aria-label="Действующие приглашения" hidden>
+      <colgroup><col class="ticket"><col class="sector"><col class="row"><col class="seat"></colgroup>
+      <thead>
+        <tr><td class="meta" colspan="4"><strong id="event-title"></strong><br><span id="event-details"></span><br><span id="snapshot"></span></td></tr>
+        <tr><th scope="col">Номер приглашения</th><th scope="col">Сектор</th><th scope="col">Ряд</th><th scope="col">Место</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </main>
+</body>
+</html>

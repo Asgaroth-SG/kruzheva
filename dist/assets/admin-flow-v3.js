@@ -309,6 +309,13 @@ async function Ge(e=!1){const n=g.events.find(s=>s.id===q.value)?.published;if(!
 function updateEntryListButton() {
   a("#entry-list-actions").hidden = !oe();
   a("#download-entry-list").disabled = !q.value || entryListPending;
+  const printLink = a("#print-entry-list");
+  if (printLink) {
+    const event = g.events.find(item => item.id === q.value);
+    printLink.hidden = !oe() || !event?.published;
+    if (printLink.hidden) printLink.removeAttribute("href");
+    else printLink.href = "./admin-entry-print.html?" + new URLSearchParams({ event: event.id });
+  }
 }
 async function downloadEntryList() {
   const event = g.events.find(item => item.id === q.value);

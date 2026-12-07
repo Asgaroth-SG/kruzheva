@@ -8,7 +8,7 @@
   <script src="./assets/admin-theme-init.js"></script>
   <title>Организатор — Кружева</title>
   <link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
-  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=stable-managed-seats"></script>
+  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=entry-print"></script>
   <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
   <link rel="modulepreload" crossorigin href="./assets/browser-BeMEBtOm.js">
   <link rel="modulepreload" crossorigin href="./assets/ui-CaFGTS1W.js">
@@ -191,7 +191,7 @@
       <div class="editor-heading"><div><h2>Управление приглашениями</h2><p id="reservations-summary"></p></div>
         <label class="field">Событие<select id="reservation-event"></select></label></div>
       <div class="reservation-toolbar"><label class="field">Поиск по имени, почте, коду или месту<input id="reservation-search" type="search" placeholder="Имя, почта, код или место"></label><label class="field">Сектор<select id="reservation-sector"><option value="">Все секторы</option></select></label><button type="button" class="button button-primary" id="export-reservations">Экспорт приглашений</button></div>
-      <div id="entry-list-actions" class="reservation-toolbar" hidden><button type="button" class="button button-quiet" id="download-entry-list" aria-describedby="entry-list-help">Скачать список для входа</button><span id="entry-list-help">Все места по действующим приглашениям на выбранный концерт, без имён и контактов.</span></div>
+      <div id="entry-list-actions" class="reservation-toolbar" hidden><button type="button" class="button button-quiet" id="download-entry-list" aria-describedby="entry-list-help">Скачать список для входа</button><a class="button button-quiet" id="print-entry-list" target="_blank" rel="noopener" aria-describedby="entry-list-help" hidden>Версия для печати</a><span id="entry-list-help">Все места по действующим приглашениям на выбранный концерт, без имён и контактов.</span></div>
       <p id="entry-list-status" role="status" hidden></p>
       <details class="manual-booking"><summary>Выдать приглашение вручную</summary><form id="manual-booking-form"><label class="field">ФИО<input name="guest" maxlength="90" required placeholder="ФИО"></label><label class="field">Сектор<select name="section" required></select></label><label class="field">Ряд<select name="row" required></select></label><label class="field">Свободное место<select name="seat" required></select></label><button type="submit" class="button button-primary">Выдать приглашение</button></form><p id="manual-booking-status" role="status" hidden></p><p id="manual-booking-error" class="field-error" role="alert"></p><p class="demo-note">При ручной выдаче за гостем закрепляется одно место. Приглашение с QR-кодом можно оформить на странице зрителя.</p></details>
       <details class="seat-blocking">

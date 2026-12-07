@@ -1085,7 +1085,7 @@ test('QR оставшегося места совпадает после час�
   expect((await qr.evaluate(canvas => canvas.toDataURL())) === originalImage).toBe(true)
 })
 
-test('организатор скачивает свежий список на вход по выбранному концерту без контактов', async ({ context, page, request }) => {
+test('организатор скачивает свежий список на вход по выбранному концерту без контактов', async ({ browser, context, page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const seed = database.prepare('INSERT INTO reservations (id,event_id,value) VALUES (?,?,?)')
   const drop = database.prepare('DELETE FROM reservations WHERE id=?')
@@ -1114,6 +1114,14 @@ test('организатор скачивает свежий список на �
     })
     expect(login.ok()).toBe(true)
     expect((await context.request.get(path + 'missing')).status()).toBe(404)
+    const guest = await browser.newContext()
+    try {
+      const guestPage = await guest.newPage()
+      await guestPage.goto(origin + '/admin-entry-print.html?event=' + eventId)
+      await expect(guestPage.getByRole('status')).toHaveText('Снова войдите в кабинет организатора.')
+      await expect(guestPage.getByRole('table')).toBeHidden()
+      await expect(guestPage.getByRole('button', { name: 'Распечатать' })).toBeDisabled()
+    } finally { await guest.close() }
     const full = await context.request.get(path + eventId)
     expect(full.headers()['cache-control']).toBe('no-store')
     expect(await full.text()).toContain('"entry-online-test-2";"Партер";"2";"1"')
@@ -1137,6 +1145,26 @@ test('организатор скачивает свежий список на �
     expect(csv).toContain('"entry-online-test-4";"Партер";"2";"2"')
     expect(csv).toContain('"entry-manual-test";"Партер";"2";"3"')
     expect(csv).not.toMatch(/entry-online-test-2|entry-other-test|Синтетическое|Ручное|@|79001234567|fixture-secret/)
+    const printOpened = page.waitForEvent('popup')
+    await page.getByRole('link', { name: 'Версия для печати', exact: true }).click()
+    const printPage = await printOpened
+    try {
+      await printPage.setViewportSize({ width: 390, height: 844 })
+      const table = printPage.getByRole('table', { name: 'Действующие приглашения' })
+      await expect(table).toBeVisible()
+      await expect(table.locator('tbody tr')).toHaveCount(csv.trim().split('\r\n').length - 1)
+      await expect(table).toContainText('Проверочный концерт')
+      await expect(table).toContainText('entry-online-test-4')
+      await expect(table).toContainText('entry-manual-test')
+      await expect(table).not.toContainText(/entry-online-test-2|entry-other-test|Синтетическое Имя|Ручное Приглашение|@|79001234567/)
+      await expect(table.getByRole('columnheader', { name: 'Номер приглашения', exact: true })).toBeVisible()
+      await expect(printPage.getByRole('button', { name: 'Распечатать' })).toBeEnabled()
+      expect(await printPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await printPage.emulateMedia({ media: 'print' })
+      expect(await table.locator('thead').evaluate(node => getComputedStyle(node).display)).toBe('table-header-group')
+      const pdf = await printPage.pdf({ preferCSSPageSize: true })
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+    } finally { await printPage.close() }
     await page.locator('#reservation-event').selectOption(secondId)
     expect((await fetchCsv()).trim().split('\r\n').slice(1)).toEqual(['"entry-other-test";"Партер";"2";"4"'])
     // A block or a pending hold is not a reservation. An empty event still exports the column names.
