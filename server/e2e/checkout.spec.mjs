@@ -1142,6 +1142,8 @@ test('организатор скачивает свежий список на �
     for (const width of [320, 390, 1366]) {
       await page.setViewportSize({ width, height: 844 })
       const frame = await entry.boundingBox()
+      const filters = await page.locator("#panel-reservations > .reservation-toolbar").boundingBox()
+      expect(frame.y - (filters.y + filters.height)).toBeGreaterThanOrEqual(15.99)
       for (const action of [print, button]) {
         const bounds = await action.boundingBox()
         // Firefox geometry can be a fractional pixel short of the computed size.

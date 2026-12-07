@@ -22,6 +22,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px 20px;
+  margin-block-start: 16px;
   padding: 12px 14px;
   border: 1px solid var(--ui-secondary-border);
   border-radius: var(--ui-control-radius);
