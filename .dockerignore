@@ -20,4 +20,5 @@ dist/assets/**
 !dist/assets/event-content-policy.js
 !dist/assets/event-status.js
 !dist/assets/reservations-csv.js
+!dist/assets/seat-section-name.js
 !dist/assets/*.woff2
