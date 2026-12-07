@@ -1247,3 +1247,49 @@ test('обновление занятости не сбрасывает фоку
     database.prepare('DELETE FROM reservations WHERE id=?').run(id)
   }
 })
+test('Заголовок на главной и в предпросмотре сохраняет один цвет', { tag: '@cross-browser' }, async ({ context, page }) => {
+  const change = database.prepare('UPDATE workspace SET value=? WHERE id=1')
+  const previous = database.prepare('SELECT value FROM workspace WHERE id=1').get().value
+  const workspace = JSON.parse(previous)
+  const event = workspace.events.find(event => event.id === eventId)
+  const theme = { ...event.published.theme, headline: 'Кружева', accent: '#e5c47b', font: 'marck', headlineSize: 110 }
+  event.theme = theme
+  event.published.theme = theme
+  workspace.activeEventId = eventId
+  const publicPage = await context.newPage()
+  const checkTitle = async locator => {
+    await expect(locator).toHaveText('Кружева')
+    await expect(locator).toHaveAttribute('data-font-ready', '')
+    await expect(locator).toHaveCSS('color', 'rgb(229, 196, 123)')
+    await expect(locator).toHaveCSS('text-shadow', 'none')
+    const gradient = await locator.evaluate(node => getComputedStyle(node).backgroundImage)
+    expect(gradient).toMatch(/^linear-gradient/)
+    return gradient
+  }
+  try {
+    change.run(JSON.stringify(workspace))
+    await publicPage.setViewportSize({ width: 1360, height: 768 })
+    await publicPage.goto(origin + '/index.html')
+    const publicTitle = publicPage.locator('.hero-title')
+    const desktopGradient = await checkTitle(publicTitle)
+
+    await page.setViewportSize({ width: 1360, height: 768 })
+    await page.goto(origin + '/admin.html')
+    await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
+    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await page.locator('button[data-panel=events]').click()
+    const previewTitle = page.frameLocator('#site-preview-frame').locator('.hero-title')
+    await expect(previewTitle).toBeVisible()
+    expect(await previewTitle.evaluate(() => innerWidth)).toBeLessThanOrEqual(760)
+    expect(await checkTitle(previewTitle)).toBe(desktopGradient)
+    await page.locator('button[data-device=phone]').click()
+    expect(await checkTitle(previewTitle)).toBe(desktopGradient)
+
+    await publicPage.setViewportSize({ width: 390, height: 844 })
+    expect(await checkTitle(publicTitle)).toBe(desktopGradient)
+    await expect(publicPage.locator('.hero-subtitle')).not.toHaveCSS('text-shadow', 'none')
+  } finally {
+    await publicPage.close()
+    change.run(previous)
+  }
+})

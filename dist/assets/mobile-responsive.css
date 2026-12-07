@@ -114,7 +114,8 @@
   body:not(.admin) .nav { row-gap: 0; padding-block: 2px; }
   body:not(.admin) .nav-links a { min-height: 44px; }
   .hero .hero-copy { text-shadow: 0 1px 5px rgba(0,0,0,.65); }
-  .hero .hero-cta { text-shadow: none; }
+  /* A shadow darkens the transparent, gradient-filled title in narrow views. */
+  .hero .hero-title, .hero .hero-cta { text-shadow: none; }
   .contact-event-details strong { overflow-wrap: break-word; }
   .booking-page .map-card { padding: 10px; }
   .booking-page .map-scroll { max-height: 55dvh; scroll-padding: 8px; }
