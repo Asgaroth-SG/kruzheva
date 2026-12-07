@@ -2,6 +2,20 @@
 
 GitHub Actions запускает десять серверных проверок и набор сценариев в Chromium при пуше в `release-preparation` и при изменениях pull request в эту ветку. В Actions выберите **TEST-01 · Проверки Кружев**. Там виден результат каждой проверки; у задания Chromium есть HTML-отчёт `chromium-report` и трассировка при сбое.
 
+Отдельные задания Firefox и WebKit автоматически выполняют по десять
+ключевых сценариев: выбор и лимит мест, оформление с клавиатуры, получение
+и отмена приглашения, загрузка зала в разных состояниях и список для входа.
+WebKit на Linux не заменяет проверку Safari на iPhone. Печать многостраничного
+списка в PDF автоматически проверяет Chromium, предпросмотр доступен всем трём.
+
+Из каталога `server` можно запустить тот же набор локально:
+
+```bash
+npx playwright install --with-deps firefox webkit
+TEST_BROWSER=firefox npx playwright test e2e/checkout.spec.mjs --grep @cross-browser
+TEST_BROWSER=webkit npx playwright test e2e/checkout.spec.mjs --grep @cross-browser
+```
+
 Chromium открывает настоящие страницы из `dist` и пользуется настоящим API. Тестовый концерт хранится в отдельной SQLite в памяти. Подменяется только отправка почты: код и ссылки попадают в тестовую почту в памяти. Реальные письма не отправляются, демосайт и Armbian не задействованы.
 
 ## Запуск локально (Node.js 24)

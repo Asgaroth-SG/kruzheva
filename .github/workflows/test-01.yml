@@ -118,3 +118,39 @@ jobs:
           path: server/playwright-report/
           if-no-files-found: ignore
           retention-days: 7
+
+  browser-compat:
+    name: Совместимость · ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    defaults:
+      run:
+        working-directory: server
+    env:
+      TEST_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Установить браузер
+        run: npx playwright install --with-deps "$TEST_BROWSER"
+      - name: Проверить основные сценарии
+        run: npx playwright test e2e/checkout.spec.mjs --grep @cross-browser
+      - name: Сохранить отчёт о совместимости
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: compatibility-${{ matrix.browser }}
+          path: server/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7

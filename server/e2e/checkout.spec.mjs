@@ -1,6 +1,7 @@
 import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { createServer, request } from 'node:http'
+import { Server } from 'node:net'
 import { registerHooks } from 'node:module'
 import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -67,6 +68,8 @@ test.beforeAll(async () => {
     export async function sendSupportMail() {}
     export async function sendSupportConfirmation() {}
   `)
+  const originalListen=Server.prototype.listen
+  Server.prototype.listen=function(port, host, cb) { return originalListen.call(this, 0, '127.0.0.1', cb) }
   const hook = registerHooks({
     resolve(specifier, context, next) {
       return specifier === './mailer.mjs' ? { url: stub, shortCircuit: true } : next(specifier, context)
@@ -76,6 +79,7 @@ test.beforeAll(async () => {
     ;({ server: api, database } = await import('../index.mjs'))
   } finally {
     hook.deregister()
+    Server.prototype.listen=originalListen
   }
   if (!api.listening) await once(api, 'listening')
   const venue = { id: 'test-hall', name: 'Проверочный зал', address: '', sections: [
@@ -140,7 +144,7 @@ test('Импорт JSON показывает изменения до запис�
   }
 })
 
-test('Зритель оформляет и отменяет электронное приглашение', async ({ context, page }) => {
+test('Зритель оформляет и отменяет электронное приглашение', { tag: '@cross-browser' }, async ({ context, page }) => {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await context.route('**/*', route =>
@@ -334,7 +338,7 @@ const slowTicket = {
 const claimPath = '/api/tickets/claim'
 const fixtureHash = '#token=' + 'T'.repeat(43)
 
-test('Приглашение: данные и QR скрыты, пока открывается ссылка', async ({ page }) => {
+test('Приглашение: данные и QR скрыты, пока открывается ссылка', { tag: '@cross-browser' }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   let release
   const gate = new Promise(resolve => { release = resolve })
@@ -436,7 +440,7 @@ const slowVenue = { id: 'slow-venue', name: 'Зал медленной пров�
 
 for (const state of ['open', 'closed', 'underway', 'finished', 'unavailable']) {
   for (const route of ['hall', 'contacts']) {
-    test('Медленная загрузка: ' + route + ' / ' + state, async ({ page }) => {
+    test('Медленная загрузка: ' + route + ' / ' + state, route === 'hall' ? { tag: '@cross-browser' } : {}, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.clock.setFixedTime(slowEventNow)
@@ -911,24 +915,26 @@ test('Новый серверный отсчёт на схеме не приба
   await expect(page.locator('#checkout')).toBeEnabled()
 })
 
-test('Зритель оформляет и открывает приглашение только клавиатурой', async ({ context, page }) => {
+test('Зритель оформляет и открывает приглашение только клавиатурой', { tag: '@cross-browser' }, async ({ browserName, context, page }) => {
   await context.route('**/*', route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
   const recipient = 'keyboard-checkout@example.test'
   const hall = origin + '/hall.html?event=' + eventId
-  const cdp = await context.newCDPSession(page)
-  const accessible = async selector => {
-    const { root } = await cdp.send('DOM.getDocument')
-    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector })
-    const { nodes: [node] } = await cdp.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })
-    expect(node.ignored).toBe(false)
-    return node
-  }
+  const cdp = browserName === 'chromium' ? await context.newCDPSession(page) : null
   const semantics = async (selector, role, name) => {
-    const node = await accessible(selector)
-    expect(node.role.value).toBe(role)
-    expect(node.name.value).toMatch(name)
-    return Object.fromEntries((node.properties || []).map(field => [field.name, field.value.value]))
+    if (cdp) {
+      const { root } = await cdp.send('DOM.getDocument')
+      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector })
+      const { nodes: [node] } = await cdp.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })
+      expect(node.ignored).toBe(false)
+      expect(node.role.value).toBe(role)
+      expect(node.name.value).toMatch(name)
+      return Object.fromEntries((node.properties || []).map(field => [field.name, field.value.value]))
+    }
+    const element = page.locator(selector)
+    await expect(element).toHaveRole(role === 'image' ? 'img' : role)
+    await expect(element).toHaveAccessibleName(name)
+    return element.evaluate(node => ({focused:document.activeElement===node, pressed:node.getAttribute('aria-pressed'), required:node.required===true || node.getAttribute('aria-required')==='true'}))
   }
   const seat = id => page.locator('button[data-seat="' + id + '"]')
   const tabTo = async (target, max = 24) => {
@@ -1006,7 +1012,7 @@ test('Зритель оформляет и открывает приглашен
   await expect(page.getByText('Покажите приглашение на входе', {exact:true})).toBeVisible()
 })
 
-test('Схема объясняет лимит четырёх мест за одно оформление', async ({ page }) => {
+test('Схема объясняет лимит четырёх мест за одно оформление', { tag: '@cross-browser' }, async ({ page }) => {
   await page.goto(origin + '/hall.html?event=' + eventId)
   await expect(page.getByText('За раз можно выбрать до четырёх мест.', { exact: true })).toBeVisible()
   const available = page.locator('#seat-plan button.seat:not([disabled])')
@@ -1085,7 +1091,7 @@ test('QR оставшегося места совпадает после час�
   expect((await qr.evaluate(canvas => canvas.toDataURL())) === originalImage).toBe(true)
 })
 
-test('организатор скачивает свежий список на вход по выбранному концерту без контактов', async ({ browser, context, page, request }) => {
+test('организатор скачивает свежий список на вход по выбранному концерту без контактов', { tag: '@cross-browser' }, async ({ browser, browserName, context, page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const seed = database.prepare('INSERT INTO reservations (id,event_id,value) VALUES (?,?,?)')
   const drop = database.prepare('DELETE FROM reservations WHERE id=?')
@@ -1162,8 +1168,10 @@ test('организатор скачивает свежий список на �
       expect(await printPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await printPage.emulateMedia({ media: 'print' })
       expect(await table.locator('thead').evaluate(node => getComputedStyle(node).display)).toBe('table-header-group')
-      const pdf = await printPage.pdf({ preferCSSPageSize: true })
-      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+      if (browserName === 'chromium') {
+        const pdf = await printPage.pdf({ preferCSSPageSize: true })
+        expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+      }
     } finally { await printPage.close() }
     await page.locator('#reservation-event').selectOption(secondId)
     expect((await fetchCsv()).trim().split('\r\n').slice(1)).toEqual(['"entry-other-test";"Партер";"2";"4"'])
