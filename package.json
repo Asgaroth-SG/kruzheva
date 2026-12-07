@@ -1,0 +1,13 @@
+{
+  "name": "kruzheva-restored-frontend",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build-frontend.mjs",
+    "test:build": "node --test scripts/build-frontend.test.mjs",
+    "preview": "node scripts/preview-frontend.mjs"
+  }
+}

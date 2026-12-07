@@ -1,0 +1,78 @@
+name: Сборка исходников Кружев
+
+on:
+  push:
+    branches: [frontend-source]
+  pull_request:
+    branches: [frontend-source]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Чистая сборка · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Проверить чистую копию
+        shell: bash
+        run: test ! -e dist
+      - run: npm run build
+      - run: npm run test:build
+
+  browser:
+    name: Браузер · ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      TEST_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm run build
+      - name: Установить зависимости и браузер
+        working-directory: server
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps "$TEST_BROWSER"
+      - name: Проверить сборку на тестовом концерте
+        working-directory: server
+        run: |
+          if [[ "$TEST_BROWSER" == chromium ]]; then
+            npx playwright test e2e/checkout.spec.mjs
+          else
+            npx playwright test e2e/checkout.spec.mjs --grep @cross-browser
+          fi
+      - name: Сохранить отчёт
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: frontend-source-${{ matrix.browser }}
+          path: server/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
