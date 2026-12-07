@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { serializeEntryListCsv, serializeReservationsCsv } from '../dist/assets/reservations-csv.js'
-import { parseEntryCsv } from '../dist/assets/admin-entry-print.js'
+import { entryListDisplayRows, normalizeEntryListDownload, parseEntryCsv, serializeEntryListCsv, serializeReservationsCsv } from '../dist/assets/reservations-csv.js'
 
 // Read quoted cells independently of the exporter; a bare separator or newline is only valid outside a cell.
 function parse(csv) {
@@ -98,8 +97,8 @@ const entryHeader = ['Номер приглашения', 'Сектор', 'Ря�
 assert.deepEqual(parse(serializeEntryListCsv([])), [entryHeader])
 const online = {
   ...bookings[0], id: 'TESTBOOKING', places: [
-    { id: 'p-3-10', section: 'Партер', row: 3, number: 10 },
-    { id: 'p-3-2', section: 'Партер', row: 3, number: 2 },
+    { id: 'p-3-10', section: 'Партер · ряды 1–7', row: 3, number: 10 },
+    { id: 'p-3-2', section: 'Партер · ряды 1–7', row: 3, number: 2 },
   ], seatOrdinals: { 'p-3-2': 4, 'p-3-10': 3 },
 }
 const manual = { ...bookings[0], id: '0001234567', emailVerified: false,
@@ -118,3 +117,12 @@ assert.deepEqual(parseEntryCsv(serializeEntryListCsv([])), [])
 const escaped = [{ id: 'TEST', places: [{ section: 'Ложа; "А"\r\nБалкон', row: 'Б', number: 1 }] }]
 assert.deepEqual(parseEntryCsv(serializeEntryListCsv(escaped)), [['TEST', 'Ложа; "А"\r\nБалкон', 'Б', '1']])
 assert.throws(() => parseEntryCsv(serializeEntryListCsv([]) + '\r\n"bad";'))
+
+const bookedSector = { id: 'TEST', places: [{ section: 'Партер · ряды 1–7', row: 7, number: 12 }] }
+assert.deepEqual(parse(serializeReservationsCsv('Тест', [bookedSector]))[1].slice(8), ['Партер', '7', '12'])
+const legacy = entryList.replaceAll('"Партер"', '"Партер · ряды 1–7"')
+assert.notEqual(legacy, entryList)
+assert.deepEqual(entryListDisplayRows(legacy), parse(entryList).slice(1))
+assert.equal(normalizeEntryListDownload(legacy), entryList)
+assert.equal(normalizeEntryListDownload(serializeEntryListCsv(escaped)), serializeEntryListCsv(escaped))
+assert.equal(normalizeEntryListDownload(serializeEntryListCsv([])), serializeEntryListCsv([]))

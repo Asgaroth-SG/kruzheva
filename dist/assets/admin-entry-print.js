@@ -1,30 +1,4 @@
-const expectedHeaders = ["Номер приглашения", "Сектор", "Ряд", "Место"];
-
-export function parseEntryCsv(text) {
-  const csv = text.replace(/^\uFEFF/, "");
-  const field = /"((?:[^"]|"")*)"/y;
-  const rows = [];
-  let i = 0;
-  let row = [];
-  while (i < csv.length) {
-    field.lastIndex = i;
-    const match = field.exec(csv);
-    if (!match) throw new Error("Некорректный список.");
-    row.push(match[1].replaceAll('""', '"'));
-    i = field.lastIndex;
-    if (csv[i] === ";") {
-      if (++i === csv.length) throw new Error("Некорректный список.");
-      continue;
-    }
-    if (i !== csv.length && csv.slice(i, i + 2) !== "\r\n") throw new Error("Некорректный список.");
-    if (row.length !== expectedHeaders.length) throw new Error("Некорректный список.");
-    rows.push(row);
-    row = [];
-    if (i < csv.length) i += 2;
-  }
-  if (!rows.length || !expectedHeaders.every((name, j) => rows[0][j] === name)) throw new Error("Некорректный список.");
-  return rows.slice(1);
-}
+import { entryListDisplayRows } from "./reservations-csv.js?v=sector-names";
 
 async function preparePrint() {
   const status = document.getElementById("entry-print-status");
@@ -39,7 +13,7 @@ async function preparePrint() {
     const csv = await read("/api/admin/entry-list?" + key);
     if (csv.status === 401) throw new Error("Снова войдите в кабинет организатора.");
     if (!csv.ok || !csv.headers.get("content-type")?.startsWith("text/csv")) throw new Error("Не удалось загрузить список. Проверьте выбранный концерт.");
-    const rows = parseEntryCsv(await csv.text());
+    const rows = entryListDisplayRows(await csv.text());
     const snapshot = new Date();
     const publicResponse = await read("/api/public?" + new URLSearchParams({ event, occupancy: "hall" }));
     if (!publicResponse.ok) throw new Error("Не удалось проверить сведения о концерте. Обновите страницу.");

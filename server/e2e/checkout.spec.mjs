@@ -1103,7 +1103,7 @@ test('организатор скачивает свежий список на �
   const original = workspace.events.find(event => event.id === eventId)
   workspace.events.push({ ...original, id: secondId,
     published: { ...original.published, id: secondId, title: 'Другой концерт для списка' } })
-  const place = number => ({ id: 'P-2-' + number, section: 'Партер', row: 2, number })
+  const place = number => ({ id: 'P-2-' + number, section: 'Партер · ряды 1–7', row: 2, number })
   const online = 'entry-online-test', manual = 'entry-manual-test', other = 'entry-other-test'
   try {
     setWorkspace.run(JSON.stringify(workspace))
@@ -1131,9 +1131,20 @@ test('организатор скачивает свежий список на �
     const full = await context.request.get(path + eventId)
     expect(full.headers()['cache-control']).toBe('no-store')
     expect(await full.text()).toContain('"entry-online-test-2";"Партер";"2";"1"')
+    // The deployed API may still use the full section name until its next update.
+    await context.route('**/api/admin/entry-list?event=*', async route => {
+      const response = await route.fetch()
+      const body = (await response.text()).replaceAll('"Партер"', '"Партер · ряды 1–7"')
+      await route.fulfill({ status: response.status(), contentType: response.headers()['content-type'], body })
+    })
     await page.goto(origin + '/admin.html')
     await page.getByRole('button', { name: 'Приглашения', exact: true }).click()
     await page.locator('#reservation-event').selectOption(eventId)
+    const exportStarted = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Экспорт приглашений', exact: true }).click()
+    const reservationCsv = await readFile(await (await exportStarted).path(), 'utf8')
+    expect(reservationCsv).toContain('"entry-online-test";"Партер";"2";"2"')
+    expect(reservationCsv).not.toContain('Партер · ряды 1–7')
     await page.locator('#reservation-search').fill('нет совпадений')
     const entry = page.getByRole('region', { name: 'Список для входа' })
     await expect(entry.getByText('Только номера приглашений и места.')).toBeVisible()
@@ -1180,6 +1191,8 @@ test('организатор скачивает свежий список на �
       await expect(table).toContainText('Проверочный концерт')
       await expect(table).toContainText('entry-online-test-4')
       await expect(table).toContainText('entry-manual-test')
+      await expect(table.getByRole('cell', { name: 'Партер', exact: true }).first()).toBeVisible()
+      await expect(table).not.toContainText('Партер · ряды 1–7')
       await expect(table).not.toContainText(/entry-online-test-2|entry-other-test|Синтетическое Имя|Ручное Приглашение|@|79001234567/)
       await expect(table.getByRole('columnheader', { name: 'Номер приглашения', exact: true })).toBeVisible()
       await expect(printPage.getByRole('button', { name: 'Распечатать' })).toBeEnabled()

@@ -1,6 +1,7 @@
+import { seatSectionName } from "./seat-section-name.js"
+
 export function seatLocation({ section, row }) {
-  const name = section.replace(/\s*·\s*ряды\s+\d+\s*[-–—]\s*\d+\s*$/iu, '')
-  return `${name} · ряд ${row}`
+  return `${seatSectionName(section)} · ряд ${row}`
 }
 
 export function seatLabel(place) {

@@ -1,4 +1,4 @@
-import { serializeReservationsCsv } from "./reservations-csv.js?v=code-01";
+import { normalizeEntryListDownload, serializeReservationsCsv } from "./reservations-csv.js?v=sector-names";
 import { showFormValidation, systemCopy, systemMessage, systemMessageFromText } from "./system-messages.js?v=1";
 import { seatLabel, seatLocation } from "./seat-label.js";
 import { eventTimeZone, homeEventId, previewBackup } from "./demo-events-flow-v3.js?v=book-02";
@@ -333,7 +333,7 @@ async function downloadEntryList() {
     if (!response.ok || !response.headers.get("content-type")?.startsWith("text/csv")) {
       throw new Error("Обновите страницу и попробуйте ещё раз.");
     }
-    const file = await response.blob();
+    const file = new Blob([normalizeEntryListDownload(await response.text())], { type: "text/csv;charset=utf-8" });
     if (q.value !== event.id) throw new Error("Вы сменили концерт. Нажмите кнопку ещё раз.");
     const url = URL.createObjectURL(file);
     const link = k("a");
