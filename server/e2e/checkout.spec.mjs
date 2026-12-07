@@ -1135,7 +1135,22 @@ test('организатор скачивает свежий список на �
     await page.getByRole('button', { name: 'Приглашения', exact: true }).click()
     await page.locator('#reservation-event').selectOption(eventId)
     await page.locator('#reservation-search').fill('нет совпадений')
-    const button = page.getByRole('button', { name: 'Скачать список для входа' })
+    const entry = page.getByRole('region', { name: 'Список для входа' })
+    await expect(entry.getByText('Только номера приглашений и места.')).toBeVisible()
+    const print = entry.getByRole('link', { name: 'Открыть для печати', exact: true })
+    const button = entry.getByRole('button', { name: 'Скачать таблицу', exact: true })
+    for (const width of [320, 390, 1366]) {
+      await page.setViewportSize({ width, height: 844 })
+      const frame = await entry.boundingBox()
+      for (const action of [print, button]) {
+        const bounds = await action.boundingBox()
+        expect(bounds.height).toBeGreaterThanOrEqual(44)
+        expect(bounds.x).toBeGreaterThanOrEqual(frame.x)
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(frame.x + frame.width + 1)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
     const fetchCsv = async () => {
       const fetched = page.waitForEvent('download')
       await button.click()
@@ -1152,7 +1167,7 @@ test('организатор скачивает свежий список на �
     expect(csv).toContain('"entry-manual-test";"Партер";"2";"3"')
     expect(csv).not.toMatch(/entry-online-test-2|entry-other-test|Синтетическое|Ручное|@|79001234567|fixture-secret/)
     const printOpened = page.waitForEvent('popup')
-    await page.getByRole('link', { name: 'Версия для печати', exact: true }).click()
+    await print.click()
     const printPage = await printOpened
     try {
       await printPage.setViewportSize({ width: 390, height: 844 })

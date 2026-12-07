@@ -14,3 +14,56 @@
   .admin .admin-brand img { width: 52px; flex: none; }
   .admin .admin-brand span { min-width: 0; overflow-wrap: anywhere; }
 }
+
+/* Give the entrance list its own heading, separate from search and export. */
+.admin .entry-list-card:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-secondary-border);
+  border-radius: var(--ui-control-radius);
+  background: color-mix(in srgb, var(--ui-secondary) 46%, transparent);
+}
+
+.admin .entry-list-copy {
+  flex: 1 1 270px;
+  min-width: 0;
+}
+
+.admin .entry-list-copy h3,
+.admin .entry-list-copy p {
+  margin: 0;
+}
+
+.admin .entry-list-copy h3 {
+  font-size: 1rem;
+}
+
+.admin .entry-list-copy p {
+  margin-top: 4px;
+  font-size: .875rem;
+  color: color-mix(in srgb, var(--ui-secondary-text) 84%, transparent);
+}
+
+.admin .entry-list-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+}
+
+.admin .entry-list-buttons .button:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.admin .entry-list-buttons svg { flex: none; }
+
+@media (max-width: 440px) {
+  .admin .entry-list-buttons { width: 100%; }
+  .admin .entry-list-buttons .button:not([hidden]) { flex: 1 1 135px; }
+}
