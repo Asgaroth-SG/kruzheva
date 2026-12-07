@@ -1,10 +1,8 @@
 import { showFormValidation, systemCopy, systemMessage, systemMessageFromText } from "./system-messages.js?v=1";
-import { seatLocation } from "./invitation-design.js?v=entry-copy";
 import { openLocalInvitation } from "./invitation-navigation.js?v=manage-booking";
 import { invitationSeatLabel, seatInvitations } from "./seat-invitation.js?v=stable-seat-number";
-import { seatLabel } from "./seat-label.js";
+import { seatLabel, seatLocation } from "./seat-label.js";
 import { setupInvitationEmail } from "./invitation-email.js?v=mail-01";
-import { buildInvitationPdf } from "./invitation-pdf.js?v=entry-copy";
 import { watchEventStatus } from "./event-status.js";
 import { I as findPublishedEvent, j as refreshServerSeats } from "./demo-events-flow-v3.js";
 
@@ -1036,6 +1034,7 @@ function preparePdfDownload(tickets) {
     button.setAttribute("aria-busy", "true");
     button.textContent = "Готовим PDF…";
     try {
+      const { buildInvitationPdf } = await import("./invitation-pdf.js?v=entry-copy");
       const file = await buildInvitationPdf(tickets, a || demoInvitationEvent);
       if (button.onclick !== download || !k.open) return;
       link.href = URL.createObjectURL(file);

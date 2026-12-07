@@ -151,6 +151,9 @@ test('Зритель оформляет и отменяет электронно
   await test.step('Выбрать место и запросить код по почте', async () => {
     await page.goto(hall)
     await expect(seat).toBeEnabled()
+    const beforeBooking = await page.evaluate(() => performance.getEntriesByType('resource').map(e => new URL(e.name).pathname))
+    expect(beforeBooking).not.toContain('/assets/invitation-pdf.js')
+    expect(beforeBooking).not.toContain('/assets/browser-BeMEBtOm.js')
     await seat.click()
     await page.getByRole('button', { name: 'Получить приглашение', exact: true }).click()
     // Mirror the form's minimum time before accepting a visitor's submission.
@@ -178,6 +181,23 @@ test('Зритель оформляет и отменяет электронно
     const [ticket] = mail.tickets[0].entries
     expect(mail.tickets[0].entries).toHaveLength(1)
     expect(ticket.record.places.map(place => place.id)).toEqual([seatId])
+    let pdfTries = 0
+    await page.route('**/assets/invitation-pdf.js*', route => {
+      pdfTries++
+      return pdfTries === 1 ? route.abort('failed') : route.continue()
+    })
+    await page.locator('#ticket-download-pdf').click()
+    await expect(page.locator('#ticket-save-error')).toContainText('Не удалось подготовить PDF')
+    await page.locator('#ticket-download-pdf').click()
+    await expect(page.locator('#ticket-pdf-ready')).toBeVisible({timeout:4000})
+    expect(pdfTries).toBe(2)
+    const fetchedPdf = page.waitForEvent('download')
+    await page.locator('#ticket-pdf-ready').click()
+    const downloadPdf = await fetchedPdf
+    expect(downloadPdf.suggestedFilename()).toBe('kruzheva-invitation.pdf')
+    const pdf = await readFile(await downloadPdf.path())
+    expect(pdf.subarray(0,5).toString()).toBe('%PDF-')
+    expect(pdf.length).toBeGreaterThan(1000)
     let interrupted = false
     const claimRoute = async route => {
       if (!interrupted) { interrupted = true; return route.abort('failed') }
