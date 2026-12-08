@@ -24,6 +24,7 @@ const stub = 'data:text/javascript,' + encodeURIComponent(`
     mail.codes.push({ email, code })
   }
   export async function sendTicketMail() { throw new Error('unexpected ticket delivery') }
+  export async function sendOrganizerLinkMail() {}
   export async function sendCancellationMail() {}
   export async function sendSupportMail() {}
   export async function sendSupportConfirmation() {}

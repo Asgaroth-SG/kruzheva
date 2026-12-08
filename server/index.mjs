@@ -1,3 +1,5 @@
+import { createOrganizerStore, AccountError, organizerOrigin } from './organizer-accounts.mjs'
+import { organizerHttp } from './organizer-http.mjs'
 import { createServer } from 'node:http'
 import { clientAddressResolver } from './client-address.mjs'
 import sharp from 'sharp'
@@ -7,7 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_EVENT_TIME_ZONE, eventEndError, getBookingDeadline, getEventStatus, getEventTiming } from '../dist/assets/event-status.js'
-import { mailEnabled, sendTicketMail, sendSupportMail, sendSupportConfirmation, sendCancellationMail, sendEmailVerificationCode } from './mailer.mjs'
+import { mailEnabled, sendTicketMail, sendSupportMail, sendSupportConfirmation, sendCancellationMail, sendEmailVerificationCode, sendOrganizerLinkMail } from './mailer.mjs'
 import { normalizeMailbox } from './mailbox.mjs'
 import { serializeEntryListCsv } from '../dist/assets/reservations-csv.js'
 import { logMailFailure, logRequestFailure, logStarted } from './logger.mjs'
@@ -15,15 +17,17 @@ import { compareLayouts, publishedLayoutIsValid, sameSeat, seatMap } from './hal
 
 const port = Number(process.env.PORT || 3000)
 const databasePath = process.env.DB_PATH || './data/kruzheva.sqlite'
-const siteOrigin = process.env.SITE_ORIGIN
+const siteOrigin = organizerOrigin(process.env.SITE_ORIGIN)
+const authMode = process.env.ORGANIZER_AUTH_MODE || 'legacy'
 const password = process.env.ADMIN_PASSWORD
 const maxPasswordBytes = 1024
-if (!siteOrigin || !password || password.length < 12 || Buffer.byteLength(password, 'utf8') > maxPasswordBytes)
-  throw Object.assign(new Error('Set SITE_ORIGIN and ADMIN_PASSWORD (at least 12 characters, at most 1024 UTF-8 bytes)'), { code: 'APP_CONFIGURATION' })
+if (!['legacy', 'migrate', 'accounts'].includes(authMode) ||
+    (authMode !== 'accounts' && (!password || password.length < 12 || Buffer.byteLength(password) > maxPasswordBytes)))
+  throw Object.assign(new Error('Check ORGANIZER_AUTH_MODE and ADMIN_PASSWORD (legacy or migrate only)'), { code: 'APP_CONFIGURATION' })
 const eventTimeZone = process.env.EVENT_TIME_ZONE || DEFAULT_EVENT_TIME_ZONE
 new Intl.DateTimeFormat('en', { timeZone: eventTimeZone })
 const passwordSalt = randomBytes(32)
-const passwordHash = scryptSync(password, passwordSalt, 32)
+const passwordHash = authMode === 'accounts' ? null : scryptSync(password, passwordSalt, 32)
 const sessions = new Map()
 const adminSessionSeconds = 12 * 60 * 60
 const adminSessionCap = 256
@@ -36,6 +40,7 @@ function pruneSessions(now) {
 mkdirSync(dirname(databasePath), { recursive: true })
 const db = new DatabaseSync(databasePath)
 export { db as database }
+db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;')
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, event_id TEXT NOT NULL, value TEXT NOT NULL);
@@ -92,6 +97,12 @@ for (const column of ['resend_after', 'send_lease']) {
 if (!db.prepare('PRAGMA table_info(ticket_links)').all().some(column => column.name === 'seat_id')) {
   db.exec('ALTER TABLE ticket_links ADD COLUMN seat_id TEXT')
 }
+const organizerAccounts = createOrganizerStore(db, { origin: siteOrigin })
+const adminAuth = organizerHttp({ accounts: organizerAccounts, mode: authMode, body, send: (...args) => send(...args),
+  fail: (...args) => fail(...args), requestIp: req => requestIp(req), limited, previousLegacyToken: sessionToken,
+  retireLegacy: token => { if (token) sessions.delete(token) }, sendLink: sendOrganizerLinkMail,
+  reportMailError: logMailFailure, secure: siteOrigin.startsWith('https:'), legacyCookie: sessionCookie,
+})
 const initialWorkspace = {
   venues: [{ id: 'patriot', name: 'ЦКК «Патриот»', address: '', sections: [{ key: 'P', name: 'Партер', rows: 10, width: 16, aisle: true }, { key: 'A', name: 'Амфитеатр', rows: 4, width: 18, aisle: true }] }],
   events: [{ id: 'kruzheva-template', title: 'Отчётный концерт «Кружева»', description: '', date: '', time: '17:00', venueId: 'patriot', theme: {}, published: null }],
@@ -253,6 +264,8 @@ async function body(req, maxBytes) {
   return value
 }
 function authenticated(req) {
+  if (adminAuth.authenticated(req)) return true
+  if (authMode === 'accounts') return false
   const token = sessionToken(req)
   const expiry = token && sessions.get(token)
   if (!expiry || expiry <= Date.now()) { if (token) sessions.delete(token); return false }
@@ -788,10 +801,13 @@ export const server = createServer(async (req, res) => {
       deleteHold(data.token)
       return send(res, 200, { ok: true })
     }
-    if (path === '/api/login' && req.method === 'POST') {
+    const handledAuth = path === '/api/login' || path === '/api/logout' || path.startsWith('/api/organizer/')
+      ? await adminAuth.handle(path, req, res, correlationId) : false
+    if (handledAuth === true) return
+    if (path === '/api/login' && req.method === 'POST' && passwordHash) {
       const ip = requestIp(req)
       if (limited('login', ip, 8, 600000)) return fail(res, 429, 'Слишком много попыток входа. Подождите и попробуйте позже.')
-      const { password: supplied } = await body(req, smallBodyLimit)
+      const { password: supplied } = handledAuth?.legacy || await body(req, smallBodyLimit)
       if (typeof supplied !== 'string' || Buffer.byteLength(supplied, 'utf8') > maxPasswordBytes)
         return fail(res, 400, 'Проверьте пароль и попробуйте ещё раз.')
       const digest = scryptSync(supplied, passwordSalt, 32)
@@ -804,12 +820,7 @@ export const server = createServer(async (req, res) => {
       if (previous) sessions.delete(previous)
       if (sessions.size >= adminSessionCap) sessions.delete(sessions.keys().next().value)
       sessions.set(token, now + adminSessionSeconds * 1000)
-      return send(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(token, adminSessionSeconds) })
-    }
-    if (path === '/api/logout' && req.method === 'POST') {
-      const token = sessionToken(req)
-      if (token) sessions.delete(token)
-      return send(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) })
+      return send(res, 200, { ok: true }, { 'Set-Cookie': [sessionCookie(token, adminSessionSeconds), adminAuth.clear(req)] })
     }
     if (path === '/api/bookings' && req.method === 'POST') {
       const ip = requestIp(req)
@@ -1250,7 +1261,7 @@ export const server = createServer(async (req, res) => {
       const preview = url.searchParams.get('preview') === '1'
       const fileDigest = createHash('sha256').update(JSON.stringify([data.format, data.exportedAt, data.workspace, data.bookings, data.blocks])).digest('hex')
       if (!authenticated(req)) return fail(res, 401, 'Войдите в кабинет организатора.')
-      const session = sessionToken(req)
+      const session = adminAuth.authenticated(req) ? adminAuth.token(req) : sessionToken(req)
       const outcome = transaction(() => {
         const now = Date.now()
         if (db.prepare('SELECT 1 FROM reservations LIMIT 1').get() ||
@@ -1292,6 +1303,8 @@ export const server = createServer(async (req, res) => {
     }
     return fail(res, 404, 'Не найдено.')
   } catch (error) {
+    if (error instanceof AccountError && !res.headersSent && !res.destroyed)
+      return send(res, error.status, { error: error.message, state: error.state })
     if (error instanceof PublicHttpError && !res.headersSent && !res.destroyed) {
       if (error.status === 413) res.setHeader('Connection', 'close')
       return fail(res, error.status, error.message)
@@ -1306,7 +1319,10 @@ export const server = createServer(async (req, res) => {
   }
 }).listen(port, '0.0.0.0', logStarted)
 
-const sessionSweep = setInterval(() => pruneSessions(Date.now()), 60_000)
+const sessionSweep = setInterval(() => {
+  pruneSessions(Date.now())
+  try { organizerAccounts.prune() } catch (error) { logRequestFailure(error, randomUUID()) }
+}, 60_000)
 sessionSweep.unref()
 server.once('close', () => clearInterval(sessionSweep))
 if (proxyAddress.enabled) {

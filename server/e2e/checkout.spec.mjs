@@ -64,6 +64,7 @@ test.beforeAll(async () => {
       mail.tickets.push({ email, entries })
       if (mail.failFor === email) throw Error('Synthetic SMTP failure')
     }
+    export async function sendOrganizerLinkMail() {}
     export async function sendCancellationMail(email, event, link) { mail.cancellations.push({ email, link }) }
     export async function sendSupportMail() {}
     export async function sendSupportConfirmation() {}

@@ -22,3 +22,6 @@ dist/assets/**
 !dist/assets/reservations-csv.js
 !dist/assets/seat-section-name.js
 !dist/assets/*.woff2
+!server/organizer-accounts.mjs
+!server/organizer-http.mjs
+!server/admin-cli.mjs

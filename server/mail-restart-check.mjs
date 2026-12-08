@@ -40,6 +40,7 @@ if (process.argv[2] === '--fixture') {
     export const sendTicketMail = (email, entries, recovery, options) => globalThis.testTransport.ticket(email, entries, options)
     export async function sendSupportMail() {}
     export async function sendSupportConfirmation() {}
+    export async function sendOrganizerLinkMail() {}
     export async function sendCancellationMail() {}
   `)
   registerHooks({ resolve(specifier, context, next) {

@@ -27,6 +27,7 @@ async function serveFixture(channel, diskDirectory) {
     'export async function sendTicketMail(email, entries) { mailbox.tickets.push({ email, count: entries.length }) }',
     'export async function sendSupportMail() {}',
     'export async function sendSupportConfirmation() {}',
+    'export async function sendOrganizerLinkMail() {}',
     'export async function sendCancellationMail() {}',
   ].join('\n'))
   registerHooks({

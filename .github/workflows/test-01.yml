@@ -32,6 +32,7 @@ jobs:
           - mail
           - mail-policy
           - mail-restart
+          - organizer-account
           - recovery
     defaults:
       run:

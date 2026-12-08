@@ -24,6 +24,7 @@ const stub = 'data:text/javascript,' + encodeURIComponent([
   'export const mailEnabled = true',
   'export async function sendEmailVerificationCode(email, code, options) { if (mail.failCode) throw Error("test"); mail.codes.push({email, code, options}) }',
   'export async function sendTicketMail(email, entries) { mail.tickets.push({email, entries}); if (mail.failTickets) throw Error("test") }',
+  'export async function sendOrganizerLinkMail() {}',
   'export async function sendCancellationMail(email, event, link) { mail.cancellations.push({email, event, link}) }',
   'export async function sendSupportMail() {}',
   'export async function sendSupportConfirmation() {}',

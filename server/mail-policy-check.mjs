@@ -15,6 +15,7 @@ const stub = 'data:text/javascript,' + encodeURIComponent(`
   export const mailEnabled = true
   export async function sendSupportMail(details) { messages.support.push(details) }
   export async function sendSupportConfirmation(details) { messages.confirmation.push(details) }
+  export async function sendOrganizerLinkMail() {}
   export async function sendCancellationMail(email, event, link) {
     messages.cancellation.push({ email, event, link })
     await smtp

@@ -8,12 +8,24 @@ test.asgaroth.ru {
     #     header Content-Type application/json
     #     respond `{"server":true,"demo":true}` 200
     # }
-    @privateRoutes path /admin /admin/ /admin.html /invitation /invitation.html /manage-booking /manage-booking.html /api /api/*
+    @privateRoutes path /admin /admin/ /admin.html /admin/setup /admin/setup/ /admin/forgot /admin/forgot/ /admin/account /admin/account/ /admin-setup.html /admin-forgot.html /admin-account.html /invitation /invitation.html /manage-booking /manage-booking.html /api /api/*
     header @privateRoutes X-Robots-Tag "noindex, nofollow"
     # The organizer embeds two previews from this same site.
     header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
 
+    @organizerLinks path /admin/setup /admin/setup/ /admin/forgot /admin/forgot/ /admin/account /admin/account/ /admin-setup.html /admin-forgot.html /admin-account.html
+    header @organizerLinks {
+        Cache-Control "no-store"
+        Referrer-Policy "no-referrer"
+        X-Content-Type-Options "nosniff"
+    }
     redir /admin/ /admin 308
+    redir /admin/setup/ /admin/setup 308
+    redir /admin/forgot/ /admin/forgot 308
+    redir /admin/account/ /admin/account 308
+    rewrite /admin/setup /admin-setup.html
+    rewrite /admin/forgot /admin-forgot.html
+    rewrite /admin/account /admin-account.html
 
     handle /api/* {
         reverse_proxy kruzheva-api:3000

@@ -126,6 +126,7 @@ if (process.argv[2] !== 'fixture') {
         export const mailEnabled = true
         export async function sendEmailVerificationCode() { deliver() }
         export async function sendTicketMail() { deliver() }
+        export async function sendOrganizerLinkMail() {}
         export async function sendCancellationMail() { deliver() }
         export async function sendSupportMail() { if (!mail.confirmationOnly) deliver() }
         export async function sendSupportConfirmation() { deliver() }

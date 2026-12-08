@@ -478,3 +478,27 @@ export async function sendSupportConfirmation(details) {
   if (!transport) throw new Error('SMTP не настроен')
   await transport.sendMail(buildSupportConfirmation(details))
 }
+
+export function buildOrganizerLinkMail({ email, purpose, link }) {
+  const to = normalizeMailbox(email)
+  if (!to) throw new MailCompositionError()
+  const labels = {
+    invite: ['Кружева — доступ в кабинет организатора', 'Для вас создана учётная запись в кабинете организатора сайта ансамбля танца «Кружева». Чтобы начать работу, установите личный пароль.', 'Установить пароль', '24 часов'],
+    reset: ['Кружева — восстановление пароля', 'Чтобы восстановить доступ к кабинету организатора, установите новый пароль.', 'Установить новый пароль', '30 минут'],
+    email: ['Кружева — подтверждение нового адреса', 'Подтвердите новый адрес электронной почты для кабинета организатора.', 'Подтвердить адрес', '30 минут'],
+  }
+  if (!Object.hasOwn(labels, purpose)) throw new MailCompositionError()
+  const [subject, intro, button, duration] = labels[purpose]
+  const notice = `Ссылка действительна в течение ${duration} и может быть использована только один раз.`
+  const ignore = 'Если вы не ожидали этого письма, проигнорируйте его.'
+  return {
+    from: { name: fromName, address: fromEmail }, to: [{ address: to }], subject,
+    text: `Здравствуйте!\n\n${intro}\n\n${button}: ${link}\n\n${notice}\n${ignore}`,
+    html: `<div lang="ru" style="background:#f8f6f1;padding:20px;font:16px/1.6 Arial,sans-serif;color:#131833"><div style="background:#fff;max-width:560px;margin:0 auto;border-radius:12px;padding:22px"><p style="font:700 29px Georgia,serif;color:#84641a">Кружева</p><p>Здравствуйте!</p><p>${escapeHtml(intro)}</p><p><a href="${escapeHtml(link)}" style="display:inline-block;background:#141936;color:white;padding:13px 18px;border-radius:9px;text-decoration:none">${escapeHtml(button)}</a></p><p>${escapeHtml(notice)}</p><p>${escapeHtml(ignore)}</p></div></div>`,
+  }
+}
+export async function sendOrganizerLinkMail(data) {
+  if (!transport) throw new Error('SMTP не настроен')
+  const result = await transport.sendMail(buildOrganizerLinkMail(data))
+  if (!result.accepted?.length) throw new Error('SMTP не принял сообщение')
+}

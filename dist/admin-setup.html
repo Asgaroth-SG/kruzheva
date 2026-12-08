@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Установить пароль — Кружева</title>
+  <link rel="stylesheet" href="/assets/admin-login.css?v=4">
+  <link rel="stylesheet" href="/assets/organizer-accounts.css?v=1">
+  <script type="module" src="/assets/organizer-accounts.js?v=1"></script>
+</head>
+<body class="organizer-auth" data-page="setup">
+<main class="admin-login-card">
+  <img class="admin-login-logo" src="/assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева">
+  <h1>Установить пароль</h1>
+  <p id="auth-error" role="alert"></p>
+  <p id="auth-status" role="status"></p>
+  <p id="organizer-email" hidden></p>
+  <form id="setup-form" hidden>
+    <div id="password-fields">
+    <label>Новый пароль<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+    <label>Повторите пароль<input name="confirmation" type="password" autocomplete="new-password" minlength="12" required></label>
+    <label class="check"><input type="checkbox" data-show> Показать пароли</label>
+    </div>
+    <button type="submit" id="setup-submit">Сохранить пароль</button>
+  </form>
+  <p id="setup-recovery" hidden><a href="/admin/forgot">Запросить восстановление пароля</a></p>
+  <p><a href="/admin">Перейти в кабинет</a></p>
+</main>
+</body>
+</html>

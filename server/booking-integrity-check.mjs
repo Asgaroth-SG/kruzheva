@@ -16,6 +16,7 @@ const stub = 'data:text/javascript,' + encodeURIComponent(`
   export async function sendTicketMail(email, entries) { mail.entries.push(...entries); if (mail.deliveryGate) await mail.deliveryGate(); }
   export async function sendSupportMail() {}
   export async function sendSupportConfirmation() {}
+  export async function sendOrganizerLinkMail() {}
   export async function sendCancellationMail() {}
 `)
 registerHooks({
