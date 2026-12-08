@@ -114,7 +114,8 @@
   body:not(.admin) .nav { row-gap: 0; padding-block: 2px; }
   body:not(.admin) .nav-links a { min-height: 44px; }
   .hero .hero-copy { text-shadow: 0 1px 5px rgba(0,0,0,.65); }
-  .hero .hero-cta { text-shadow: none; }
+  /* A shadow darkens the transparent, gradient-filled title in narrow views. */
+  .hero .hero-title, .hero .hero-cta { text-shadow: none; }
   .contact-event-details strong { overflow-wrap: break-word; }
   .booking-page .map-card { padding: 10px; }
   .booking-page .map-scroll { max-height: 55dvh; scroll-padding: 8px; }
@@ -397,4 +398,12 @@
    align-self:stretch; min-height:48px; height:auto; margin:0; padding:8px 12px;
    font-size:.875rem; line-height:1.3; white-space:normal;
  }
+}
+
+/* Permit long words in the privacy heading to wrap at narrow widths. */
+@media (max-width: 480px) {
+  .privacy-page h1 {
+    font-size: clamp(1.9rem, 8vw, 2.5rem);
+    overflow-wrap: anywhere;
+  }
 }

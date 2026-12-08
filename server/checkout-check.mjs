@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { registerHooks } from 'node:module'
+import { Server } from 'node:net'
 import { getEventStatus } from '../dist/assets/event-status.js'
+import { invitationQrPayload, seatInvitations } from '../dist/assets/seat-invitation.js'
 
-const origin = 'http://127.0.0.1:' + (process.env.CHECKOUT_TEST_PORT || '39872')
+const siteOrigin = 'http://127.0.0.1'
 Object.assign(process.env, {
-  PORT: new URL(origin).port,
-  SITE_ORIGIN: origin,
+  PORT: '0',
+  SITE_ORIGIN: siteOrigin,
   ADMIN_PASSWORD: 'checkout-test-password',
   DB_PATH: ':memory:',
   EVENT_TIME_ZONE: 'Europe/Ulyanovsk',
@@ -18,8 +22,9 @@ const mail = globalThis.checkoutTestMail = { codes: [], tickets: [], cancellatio
 const stub = 'data:text/javascript,' + encodeURIComponent([
   'const mail = globalThis.checkoutTestMail',
   'export const mailEnabled = true',
-  'export async function sendEmailVerificationCode(email, code) { if (mail.failCode) throw Error("test"); mail.codes.push({email, code}) }',
+  'export async function sendEmailVerificationCode(email, code, options) { if (mail.failCode) throw Error("test"); mail.codes.push({email, code, options}) }',
   'export async function sendTicketMail(email, entries) { mail.tickets.push({email, entries}); if (mail.failTickets) throw Error("test") }',
+  'export async function sendOrganizerLinkMail() {}',
   'export async function sendCancellationMail(email, event, link) { mail.cancellations.push({email, event, link}) }',
   'export async function sendSupportMail() {}',
   'export async function sendSupportConfirmation() {}',
@@ -29,23 +34,30 @@ registerHooks({
     return specifier === './mailer.mjs' ? { url: stub, shortCircuit: true } : next(specifier, context)
   },
 })
-const log = console.log
-const ready = new Promise(resolve => {
-  console.log = (...args) => {
-    log(...args)
-    if (String(args[0]).includes('API listening')) resolve()
-  }
-})
-const { database } = await import('./index.mjs')
-await ready
-console.log = log
+const listen = Server.prototype.listen
+let fixture
+Server.prototype.listen = function(port, host, listening) {
+  assert.equal(port, 0)
+  assert.equal(host, '0.0.0.0')
+  return listen.call(this, 0, '127.0.0.1', listening)
+}
+try {
+  fixture = await import('./index.mjs')
+} finally {
+  Server.prototype.listen = listen
+}
+const { database, server } = fixture
+if (!server.listening) await once(server, 'listening')
+const address = server.address()
+assert.equal(address.address, '127.0.0.1')
+const origin = siteOrigin + ':' + address.port
 
 let cookie
 async function request(path, method, data, admin = false) {
   const response = await fetch(origin + path, {
     method,
     headers: {
-      Origin: origin,
+      Origin: siteOrigin,
       ...(data && { 'Content-Type': 'application/json' }),
       ...(admin && { Cookie: cookie }),
     },
@@ -78,9 +90,28 @@ const start = data => request('/api/bookings', 'POST', data).then(result => resu
 const action = (data, name, extra = {}) => request('/api/bookings/checkout', 'POST', {
   id: data.ticket.id, token: data.ticket.emailVerificationToken, action: name, ...extra,
 }).then(result => result.body)
+async function cancellationTokenFor(email) {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const message = mail.cancellations.findLast(entry => entry.email === email)
+    if (message) return new URLSearchParams(new URL(message.link).hash.slice(1)).get('token')
+    await sleep(50)
+  }
+  assert.fail('Timed out waiting for the synthetic cancellation email')
+}
 const codeFor = data => mail.codes.findLast(entry => entry.email === data.ticket.email).code
 const seats = () => request('/api/public/seats?event=' + event.id, 'GET').then(result => result.body)
+async function recoverBookings(email) {
+  const started = await request('/api/tickets/recovery', 'POST', { eventId: event.id, email })
+  assert.equal(started.status, 200)
+  const code = mail.codes.findLast(entry => entry.email === email).code
+  const confirmed = await request('/api/tickets/recovery', 'PATCH', { requestId: started.body.requestId, code })
+  assert.equal(confirmed.status, 200)
+  return confirmed.body.bookings
+}
 const places = ['P-1-1', 'P-2-2', 'P-3-3', 'P-4-4']
+const overLimit = booking([...places, 'P-1-2'], 'too-many@example.test')
+assert.equal((await request('/api/bookings', 'POST', overLimit)).status, 400)
+assert.equal(mail.codes.length, 0)
 const first = booking(places, 'first@example.test')
 const second = booking([places[0], 'P-1-2'], 'second@example.test')
 
@@ -101,15 +132,19 @@ if (winner !== first) {
   current = booking(places, first.ticket.email)
   assert.equal((await start(current)).result, 'pending')
 }
+assert.equal(mail.codes.at(-1).options?.purpose, 'checkout')
 const original = codeFor(current)
 const initialTime = (await action(current, 'status')).remainingMs
 const wrong = original === '000000' ? '000001' : '000000'
 assert.match((await action(current, 'confirm', { code: wrong })).error, /Код не подошёл/)
 assert.equal((await action(current, 'resend')).codeSent, true)
 assert.equal(codeFor(current), original)
-offset += 61000
+offset += initialTime - 30_000
 const resent = await action(current, 'resend')
-assert.ok(resent.remainingMs <= initialTime - 60500)
+assert.equal(resent.result, 'pending')
+assert.equal(resent.codeSent, true)
+assert.equal(mail.codes.at(-1).options?.purpose, 'checkout')
+assert.ok(resent.remainingMs > 0 && resent.remainingMs <= 30_000)
 assert.notEqual(codeFor(current), original)
 assert.match((await action(current, 'confirm', { code: original })).error, /Код не подошёл/)
 const confirmations = await Promise.all([
@@ -122,16 +157,30 @@ assert.equal(mail.tickets.length, 1)
 assert.equal((await seats()).reservations.length, 1)
 assert.equal(database.prepare('SELECT count(*) AS count FROM ticket_links').get().count, 4)
 
-const recover = await request('/api/tickets/email', 'POST', { email: current.ticket.email })
-assert.equal(recover.status, 200)
-assert.equal(mail.tickets.at(-1).entries.length, 4)
+assert.equal((await recoverBookings(current.ticket.email))[0].places.length, 4)
 assert.equal((await request('/api/bookings/cancellation-email', 'POST', {
   eventId: event.id, bookingId: current.ticket.id, email: current.ticket.email,
 })).status, 200)
-const manageToken = new URLSearchParams(new URL(mail.cancellations.at(-1).link).hash.slice(1)).get('token')
+const manageToken = await cancellationTokenFor(current.ticket.email)
 const cancelled = await request('/api/bookings/manage', 'DELETE', { token: manageToken, seats: [places[0]] })
 assert.equal(cancelled.body.places.length, 3)
 assert.deepEqual(cancelled.body.cancelled.map(place => place.id), [places[0]])
+const issued = mail.tickets[0].entries
+const remaining = issued.find(entry => entry.record.places[0].id === places[1])
+const removed = issued.find(entry => entry.record.places[0].id === places[0])
+assert.ok(remaining && removed)
+assert.equal((await request('/api/tickets/claim', 'POST', { token: removed.token })).status, 404)
+const claim = await request('/api/tickets/claim', 'POST', { token: remaining.token })
+assert.equal(claim.status, 200)
+assert.equal(claim.body.ticket.id, remaining.record.id)
+const originalQr = invitationQrPayload(remaining.record, event.id)
+const resumed = await action(current, 'status')
+assert.equal(invitationQrPayload(seatInvitations(resumed.ticket)[0], event.id), originalQr)
+offset += 65_000
+const [recovered] = await recoverBookings(current.ticket.email)
+const recoveredSeats = seatInvitations(recovered)
+assert.deepEqual(recoveredSeats.map(ticket => ticket.places[0].id), places.slice(1))
+assert.equal(invitationQrPayload(recoveredSeats[0], event.id), originalQr)
 
 const failing = booking([places[0]], 'failing@example.test')
 mail.failCode = true
@@ -168,12 +217,11 @@ assert.equal((await request('/api/admin/blocks', 'POST', {
 const locked = await start(booking([protectedSeat.id, legacySeat.id, 'P-1-4'], 'locked@example.test'))
 assert.deepEqual(locked.conflicts, [protectedSeat.id, legacySeat.id])
 assert.ok(!(await seats()).blocks.some(seat => seat.id === 'P-1-4'))
-assert.equal((await request('/api/tickets/email', 'POST', { email: 'legacy@example.test' })).status, 200)
-assert.equal(mail.tickets.at(-1).entries[0].record.bookingId, legacyId)
+assert.equal((await recoverBookings('legacy@example.test'))[0].id, legacyId)
 assert.equal((await request('/api/bookings/cancellation-email', 'POST', {
   eventId: event.id, bookingId: legacyId, email: 'legacy@example.test',
 })).status, 200)
-const legacyToken = new URLSearchParams(new URL(mail.cancellations.at(-1).link).hash.slice(1)).get('token')
+const legacyToken = await cancellationTokenFor('legacy@example.test')
 assert.deepEqual((await request('/api/bookings/manage', 'DELETE', {
   token: legacyToken, seats: [legacySeat.id],
 })).body.cancelled.map(place => place.id), [legacySeat.id])
@@ -245,9 +293,7 @@ const manual = booking(['P-1-7'], 'manual@example.test')
 delete manual.consent
 assert.equal((await request('/api/bookings', 'POST', manual, true)).body.result, 'closed')
 assert.equal((await request('/api/tickets/claim', 'POST', { token: lastTicketToken })).body.ticket.bookingId, lastBooking.ticket.id)
-const beforeSearch = mail.tickets.length
-await request('/api/tickets/email', 'POST', { email: lastBooking.ticket.email })
-assert.equal(mail.tickets.length, beforeSearch + 1)
+assert.equal((await recoverBookings(lastBooking.ticket.email))[0].id, lastBooking.ticket.id)
 const latest = mail.tickets.at(-1).entries[0]
 assert.equal((await request('/api/bookings/manage', 'POST', { token: latest.manageToken })).body.event.timing.endsAt, concertEnd)
 assert.equal((await request('/api/bookings/manage', 'DELETE', { token: latest.manageToken, seats: ['P-1-5'] })).body.cancelled[0].id, 'P-1-5')

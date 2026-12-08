@@ -1,25 +1,46 @@
+import { createOrganizerStore, AccountError, organizerOrigin } from './organizer-accounts.mjs'
+import { organizerHttp } from './organizer-http.mjs'
 import { createServer } from 'node:http'
-import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto'
+import { clientAddressResolver } from './client-address.mjs'
+import sharp from 'sharp'
+import { eventFontData, eventPosterData, vkContactUrl } from '../dist/assets/event-content-policy.js'
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_EVENT_TIME_ZONE, eventEndError, getBookingDeadline, getEventStatus, getEventTiming } from '../dist/assets/event-status.js'
-import { mailEnabled, sendTicketMail, sendSupportMail, sendSupportConfirmation, sendCancellationMail, sendEmailVerificationCode } from './mailer.mjs'
+import { mailEnabled, sendTicketMail, sendSupportMail, sendSupportConfirmation, sendCancellationMail, sendEmailVerificationCode, sendOrganizerLinkMail } from './mailer.mjs'
+import { normalizeMailbox } from './mailbox.mjs'
+import { serializeEntryListCsv } from '../dist/assets/reservations-csv.js'
+import { logMailFailure, logRequestFailure, logStarted } from './logger.mjs'
+import { compareLayouts, publishedLayoutIsValid, sameSeat, seatMap } from './hall-layout.mjs'
 
 const port = Number(process.env.PORT || 3000)
 const databasePath = process.env.DB_PATH || './data/kruzheva.sqlite'
-const siteOrigin = process.env.SITE_ORIGIN
+const siteOrigin = organizerOrigin(process.env.SITE_ORIGIN)
+const authMode = process.env.ORGANIZER_AUTH_MODE || 'legacy'
 const password = process.env.ADMIN_PASSWORD
-if (!siteOrigin || !password || password.length < 12) throw new Error('Set SITE_ORIGIN and an ADMIN_PASSWORD of at least 12 characters')
+const maxPasswordBytes = 1024
+if (!['legacy', 'migrate', 'accounts'].includes(authMode) ||
+    (authMode !== 'accounts' && (!password || password.length < 12 || Buffer.byteLength(password) > maxPasswordBytes)))
+  throw Object.assign(new Error('Check ORGANIZER_AUTH_MODE and ADMIN_PASSWORD (legacy or migrate only)'), { code: 'APP_CONFIGURATION' })
 const eventTimeZone = process.env.EVENT_TIME_ZONE || DEFAULT_EVENT_TIME_ZONE
 new Intl.DateTimeFormat('en', { timeZone: eventTimeZone })
 const passwordSalt = randomBytes(32)
-const passwordHash = scryptSync(password, passwordSalt, 32)
+const passwordHash = authMode === 'accounts' ? null : scryptSync(password, passwordSalt, 32)
 const sessions = new Map()
+const adminSessionSeconds = 12 * 60 * 60
+const adminSessionCap = 256
+const sessionToken = req => /(?:^|;\s*)kruzheva_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1]
+const sessionCookie = (token, maxAge) => `kruzheva_session=${token}; HttpOnly; SameSite=Strict; Path=/api; Max-Age=${maxAge}${siteOrigin.startsWith('https:') ? '; Secure' : ''}`
+function pruneSessions(now) {
+  for (const [token, expiry] of sessions) if (expiry <= now) sessions.delete(token)
+}
 
 mkdirSync(dirname(databasePath), { recursive: true })
 const db = new DatabaseSync(databasePath)
 export { db as database }
+db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;')
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, event_id TEXT NOT NULL, value TEXT NOT NULL);
@@ -47,6 +68,17 @@ CREATE TABLE IF NOT EXISTS pending_invitations (
   code_hash TEXT, code_expires_at INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
   resend_after INTEGER NOT NULL DEFAULT 0, send_lease INTEGER NOT NULL DEFAULT 0, issued INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS checkout_mail_jobs (
+  reservation_id TEXT PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE,
+  message_key TEXT NOT NULL, expires_at INTEGER NOT NULL, next_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0, lease_until INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS checkout_mail_due ON checkout_mail_jobs(next_at,lease_until);
+CREATE TABLE IF NOT EXISTS cancellation_mail_jobs (
+  id TEXT PRIMARY KEY, event_id TEXT NOT NULL, reservation_id TEXT NOT NULL,
+  mailbox_hash TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cancellation_mail_created ON cancellation_mail_jobs(created_at);
 CREATE TABLE IF NOT EXISTS blocks (event_id TEXT NOT NULL, seat_id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(event_id,seat_id));
 CREATE TABLE IF NOT EXISTS ticket_links (token_hash TEXT PRIMARY KEY, event_id TEXT NOT NULL, reservation_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ticket_links_reservation ON ticket_links(reservation_id);
@@ -55,6 +87,9 @@ CREATE INDEX IF NOT EXISTS booking_links_reservation ON booking_links(reservatio
 CREATE TABLE IF NOT EXISTS rate_limits (scope TEXT NOT NULL, key_hash TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS rate_limits_lookup ON rate_limits(scope,key_hash,at);
 CREATE INDEX IF NOT EXISTS rate_limits_expiry ON rate_limits(at);`)
+if (!db.prepare('PRAGMA table_info(pending_invitations)').all().some(column => column.name === 'code_mail_accepted')) {
+  db.exec('ALTER TABLE pending_invitations ADD COLUMN code_mail_accepted INTEGER')
+}
 const emailCheckColumns = db.prepare('PRAGMA table_info(invitation_email_checks)').all().map(column => column.name)
 for (const column of ['resend_after', 'send_lease']) {
   if (!emailCheckColumns.includes(column)) db.exec(`ALTER TABLE invitation_email_checks ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)
@@ -62,6 +97,12 @@ for (const column of ['resend_after', 'send_lease']) {
 if (!db.prepare('PRAGMA table_info(ticket_links)').all().some(column => column.name === 'seat_id')) {
   db.exec('ALTER TABLE ticket_links ADD COLUMN seat_id TEXT')
 }
+const organizerAccounts = createOrganizerStore(db, { origin: siteOrigin })
+const adminAuth = organizerHttp({ accounts: organizerAccounts, mode: authMode, body, send: (...args) => send(...args),
+  fail: (...args) => fail(...args), requestIp: req => requestIp(req), limited, previousLegacyToken: sessionToken,
+  retireLegacy: token => { if (token) sessions.delete(token) }, sendLink: sendOrganizerLinkMail,
+  reportMailError: logMailFailure, secure: siteOrigin.startsWith('https:'), legacyCookie: sessionCookie,
+})
 const initialWorkspace = {
   venues: [{ id: 'patriot', name: 'ЦКК «Патриот»', address: '', sections: [{ key: 'P', name: 'Партер', rows: 10, width: 16, aisle: true }, { key: 'A', name: 'Амфитеатр', rows: 4, width: 18, aisle: true }] }],
   events: [{ id: 'kruzheva-template', title: 'Отчётный концерт «Кружева»', description: '', date: '', time: '17:00', venueId: 'patriot', theme: {}, published: null }],
@@ -188,36 +229,46 @@ function setMailStatus(eventId, reservationId, status) {
   if (status === 'sent') record.mailSentAt = new Date().toISOString()
   db.prepare('UPDATE reservations SET value=? WHERE event_id=? AND id=?').run(JSON.stringify(record), eventId, reservationId)
 }
-function seatMap(venue) {
-  const seats = new Map()
-  for (const section of venue.sections) {
-    const rows = section.rowLayout?.length ? section.rowLayout : Array.from({ length: section.rows }, (_, index) => ({ label: index + 1, groups: [section.width] }))
-    for (const row of rows) for (let number = 1; number <= row.groups.reduce((sum, group) => sum + group, 0); number++) {
-      const seat = { id: `${section.key}-${row.label}-${number}`, section: section.name, row: row.label, number }
-      seats.set(seat.id, seat)
-    }
-  }
-  return seats
-}
 const send = (res, status, value, headers = {}) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers })
   res.end(JSON.stringify(value))
 }
 const fail = (res, status, error) => send(res, status, { error })
-async function body(req, maxBytes = 25_000_000) {
+class PublicHttpError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
+const workspaceBodyLimit = 25_000_000
+const bulkSeatBodyLimit = 1_000_000
+const smallBodyLimit = 4096
+const bodyTooLarge = () => new PublicHttpError(413, 'Слишком большой запрос.')
+
+async function body(req, maxBytes) {
+  if (Number(req.headers['content-length']) > maxBytes) throw bodyTooLarge()
   let size = 0
   const chunks = []
-  for await (const chunk of req) {
+  // Return a JSON error even for bodies sent without a Content-Length.
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length
-    if (size > maxBytes) throw Object.assign(new Error('Слишком большой запрос.'), { status: 413 })
+    if (size > maxBytes) throw bodyTooLarge()
     chunks.push(chunk)
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { throw Object.assign(new Error('Некорректный JSON.'), { status: 400 }) }
+  let value
+  try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')) }
+  catch { throw new PublicHttpError(400, 'Некорректный JSON.') }
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new PublicHttpError(400, 'Ожидается JSON-объект.')
+  return value
 }
 function authenticated(req) {
-  const token = /(?:^|;\s*)kruzheva_session=([^;]+)/.exec(req.headers.cookie || '')?.[1]
+  if (adminAuth.authenticated(req)) return true
+  if (authMode === 'accounts') return false
+  const token = sessionToken(req)
   const expiry = token && sessions.get(token)
-  if (!expiry || expiry < Date.now()) { if (token) sessions.delete(token); return false }
+  if (!expiry || expiry <= Date.now()) { if (token) sessions.delete(token); return false }
   return true
 }
 let rateLimitChecks = 0
@@ -238,6 +289,14 @@ function rateLimitWait(scope, key, max, windowMs) {
   const rows = db.prepare('SELECT at FROM rate_limits WHERE scope=? AND key_hash=? AND at>? ORDER BY at DESC LIMIT ?').all(scope, tokenHash(scope + '\0' + key), now - windowMs, max)
   return rows.length >= max ? Math.max(1, Math.ceil((rows[max - 1].at + windowMs - now) / 1000)) : 0
 }
+function consumeMailQuotas(limits) {
+  const wait = Math.max(...limits.map(args => rateLimitWait(...args)))
+  if (!wait) for (const args of limits) consumeRateLimit(...args)
+  return wait
+}
+function mailThrottled(res, wait, error = 'Слишком много запросов. Повторите позже.') {
+  return send(res, 429, { error, retryAfter: wait }, { 'Retry-After': String(wait) })
+}
 function clearLimit(scope, key) { db.prepare('DELETE FROM rate_limits WHERE scope=? AND key_hash=?').run(scope, tokenHash(scope + '\0' + key)) }
 function transaction(action) {
   db.exec('BEGIN IMMEDIATE')
@@ -251,7 +310,8 @@ const heldSeats = (eventId, now = Date.now()) => db.prepare(
 const deleteHold = (token) => db.prepare('DELETE FROM seat_holds WHERE token=?').run(token)
 const validHoldToken = (token) => typeof token === 'string' && /^[a-f0-9]{48}$/.test(token)
 const validVerificationToken = (token) => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
-const requestIp = req => req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+const proxyAddress = clientAddressResolver(process.env.CADDY_CLIENT_IP_PROXY)
+const { requestIp } = proxyAddress
 
 function createHold({ eventId, layout, seats }, ip, fixed = false) {
   if (typeof eventId !== 'string' || !Array.isArray(seats) || seats.length < 1 || seats.length > 4 ||
@@ -288,8 +348,10 @@ function pendingState(row) {
   if (row.issued) {
     const saved = db.prepare('SELECT value FROM reservations WHERE id=? AND event_id=?').get(row.id, row.event_id)
     if (!saved) return expiredInvitation
-    const { id, guest, places, mailStatus } = JSON.parse(saved.value)
-    return { result: 'saved', ticket: { id, guest, places }, emailSent: mailStatus === 'sent' }
+    const { id, guest, places, mailStatus, seatOrdinals } = JSON.parse(saved.value)
+    const queued = Boolean(db.prepare('SELECT 1 FROM checkout_mail_jobs WHERE reservation_id=?').get(id))
+    return { result: 'saved', ticket: { id, guest, places, ...(seatOrdinals ? { seatOrdinals } : {}) }, emailSent: mailStatus === 'sent',
+      mailDelivery: mailStatus === 'sent' ? 'accepted' : queued ? 'pending' : 'failed' }
   }
   const now = Date.now()
   const closesAt = bookingClosesAt(publishedEvent(row.event_id))
@@ -301,10 +363,11 @@ function pendingState(row) {
   }
   return { result: 'pending', email, places, remainingMs: deadline - now,
     resendInMs: Math.max(0, row.resend_after - now), codeSent: Boolean(row.code_hash && row.code_expires_at > now),
-    sending: row.send_lease > now }
+    sending: row.send_lease > now, codeMailAccepted: row.code_mail_accepted == null
+      ? Boolean(row.code_hash && row.code_expires_at > now) : row.code_mail_accepted === 1 }
 }
 
-async function sendPendingCode(id, token, ip) {
+async function sendPendingCode(id, token, ip, requestId) {
   const send = transaction(() => {
     const row = pendingById(id)
     const state = pendingState(row)
@@ -319,31 +382,93 @@ async function sendPendingCode(id, token, ip) {
       code = String(randomInt(1000000)).padStart(6, '0')
       digest = tokenHash(token + ':' + code + ':' + state.email)
     } while (digest === row.code_hash)
-    const lease = Date.now() + 120000
-    db.prepare('UPDATE pending_invitations SET send_lease=?,code_expires_at=0 WHERE id=?').run(lease, id)
-    return { ...state, code, digest, lease }
+    const now = Date.now()
+    const lease = now + 60_000
+    // Persist only the digest before SMTP. A code received just before a crash
+    // is still usable, even if SMTP acceptance was not recorded.
+    db.prepare('UPDATE pending_invitations SET send_lease=?,code_hash=?,code_expires_at=expires_at,resend_after=?,code_mail_accepted=0 WHERE id=?')
+      .run(lease, digest, lease, id)
+    return { ...state, code, lease }
   })
   if (send?.error) return { ...pendingState(pendingById(id)), error: send.error }
   if (!send) return pendingState(pendingById(id))
   try {
-    await sendEmailVerificationCode(send.email, send.code)
-    const now = Date.now()
-    db.prepare('UPDATE pending_invitations SET code_hash=?,code_expires_at=MIN(expires_at,?),resend_after=?,send_lease=0 WHERE id=? AND send_lease=?')
-      .run(send.digest, now + 600000, now + 60000, id, send.lease)
+    await sendEmailVerificationCode(send.email, send.code, { purpose: 'checkout' })
+    db.prepare('UPDATE pending_invitations SET code_mail_accepted=1,resend_after=?,send_lease=0 WHERE id=? AND send_lease=? AND issued=0')
+      .run(Date.now() + 60000, id, send.lease)
     return pendingState(pendingById(id))
-  } catch {
-    db.prepare('UPDATE pending_invitations SET send_lease=0 WHERE id=? AND send_lease=?').run(id, send.lease)
+  } catch (error) {
+    logMailFailure('checkout_verification', error, requestId)
+    db.prepare('UPDATE pending_invitations SET send_lease=0,resend_after=0 WHERE id=? AND send_lease=? AND issued=0')
+      .run(id, send.lease)
     return { ...pendingState(pendingById(id)), error: 'Не удалось отправить код. Попробуйте отправить его ещё раз.' }
   }
 }
 
-async function confirmPendingInvitation(id, token, code) {
+const checkoutMailLease = 90_000
+const checkoutMailMaxAttempts = 3
+const checkoutMailBackoff = [15_000, 60_000]
+
+function finishCheckoutMail(id, eventId, status) {
+  setMailStatus(eventId, id, status)
+  db.prepare('DELETE FROM checkout_mail_jobs WHERE reservation_id=?').run(id)
+}
+
+async function deliverCheckoutMail(id, requestId) {
+  const claimed = transaction(() => {
+    const job = db.prepare(`SELECT j.*, r.event_id, r.value FROM checkout_mail_jobs j
+      JOIN reservations r ON r.id=j.reservation_id WHERE j.reservation_id=?`).get(id)
+    const now = Date.now()
+    if (!job || job.lease_until > now || (job.next_at > now && job.expires_at > now)) return
+    const record = JSON.parse(job.value)
+    const event = publishedEvent(job.event_id)
+    if (record.mailStatus === 'sent' || !event || !record.places.length || job.expires_at <= now ||
+        job.attempts >= checkoutMailMaxAttempts) {
+      finishCheckoutMail(id, job.event_id, record.mailStatus === 'sent' ? 'sent' : 'failed')
+      return
+    }
+    const attempt = job.attempts + 1
+    db.prepare('UPDATE checkout_mail_jobs SET attempts=?,lease_until=? WHERE reservation_id=?')
+      .run(attempt, now + checkoutMailLease, id)
+    // Mint links only for current seats. Keep earlier links valid if SMTP accepted a message
+    // just before a crash. Never store plaintext invitation tokens in the mail queue.
+    return { eventId: event.id, email: record.email, entries: createInvitationLinks(event, record),
+      attempt, messageId: '<checkout-' + job.message_key + '@' + new URL(siteOrigin).hostname + '>' }
+  })
+  if (!claimed) return
+  let accepted = false
+  try {
+    await sendTicketMail(claimed.email, claimed.entries, false, { messageId: claimed.messageId })
+    accepted = true
+  } catch (error) {
+    logMailFailure('invitation_delivery', error, requestId)
+  }
+  transaction(() => {
+    const job = db.prepare('SELECT attempts FROM checkout_mail_jobs WHERE reservation_id=?').get(id)
+    if (!job || job.attempts !== claimed.attempt) return
+    if (accepted || claimed.attempt === checkoutMailMaxAttempts) {
+      finishCheckoutMail(id, claimed.eventId, accepted ? 'sent' : 'failed')
+    } else {
+      db.prepare('UPDATE checkout_mail_jobs SET next_at=?,lease_until=0 WHERE reservation_id=?')
+        .run(Date.now() + checkoutMailBackoff[claimed.attempt - 1], id)
+    }
+  })
+}
+
+async function processCheckoutMailQueue() {
+  const now = Date.now()
+  const job = db.prepare(`SELECT reservation_id FROM checkout_mail_jobs WHERE lease_until<=?
+    AND (next_at<=? OR expires_at<=?) ORDER BY next_at LIMIT 1`).get(now, now, now)
+  if (job) await deliverCheckoutMail(job.reservation_id, randomUUID())
+}
+
+async function confirmPendingInvitation(id, token, code, requestId) {
   const outcome = transaction(() => {
     const row = pendingById(id)
     const state = pendingState(row)
     if (state.result !== 'pending') return state
     if (row.attempts >= 5) return { ...state, error: 'Слишком много попыток. Выберите места заново после освобождения.' }
-    if (!state.codeSent || state.sending) return { ...state, error: 'Код больше не действует. Запросите новый.' }
+    if (!state.codeSent) return { ...state, error: 'Код больше не действует. Запросите новый.' }
     const digest = tokenHash(token + ':' + code + ':' + state.email)
     if (!timingSafeEqual(Buffer.from(digest), Buffer.from(row.code_hash))) {
       db.prepare('UPDATE pending_invitations SET attempts=attempts+1 WHERE id=?').run(id)
@@ -354,7 +479,9 @@ async function confirmPendingInvitation(id, token, code) {
     const ids = new Set(state.places.map(place => place.id))
     const blocked = rowsByEvent('blocks', row.event_id)
     const taken = rowsByEvent('reservations', row.event_id)
-    if (!event?.venue || layoutKey(event.venue) !== row.layout || blocked.some(place => ids.has(place.id)) ||
+    const seats = event?.venue && seatMap(event.venue)
+    if (!seats || layoutKey(event.venue) !== row.layout || state.places.some(place => !sameSeat(place, seats.get(place.id))) ||
+        blocked.some(place => ids.has(place.id)) ||
         taken.some(record => record.id === id || record.places.some(place => ids.has(place.id)))) {
       deleteHold(row.hold_token)
       return expiredInvitation
@@ -362,20 +489,49 @@ async function confirmPendingInvitation(id, token, code) {
     const record = { ...JSON.parse(row.value), emailVerified: true, mailStatus: 'pending' }
     db.prepare('DELETE FROM booking_links WHERE reservation_id=?').run(id)
     db.prepare('INSERT INTO reservations (id,event_id,value) VALUES (?,?,?)').run(id, row.event_id, JSON.stringify(record))
-    const entries = createInvitationLinks(event, record)
-    db.prepare('UPDATE pending_invitations SET issued=1,code_hash=NULL WHERE id=?').run(id)
+    const now = Date.now()
+    db.prepare('INSERT INTO checkout_mail_jobs (reservation_id,message_key,expires_at,next_at) VALUES (?,?,?,?)')
+      .run(id, randomUUID(), now + 600_000, now)
+    db.prepare('UPDATE pending_invitations SET issued=1,code_hash=NULL,send_lease=0 WHERE id=?').run(id)
     deleteHold(row.hold_token)
-    return { entries, email: record.email, eventId: row.event_id }
+    return { queued: true }
   })
-  if (!outcome.entries) return outcome
-  try {
-    await sendTicketMail(outcome.email, outcome.entries)
-    setMailStatus(outcome.eventId, id, 'sent')
-  } catch (error) {
-    setMailStatus(outcome.eventId, id, 'failed')
-    console.error('Invitation email failed:', error)
-  }
+  if (!outcome.queued) return outcome
+  if (mailEnabled) await deliverCheckoutMail(id, requestId)
   return pendingState(pendingById(id))
+}
+
+const cancellationMailboxHash = (address) => tokenHash('cancellation-mailbox\0' + address)
+
+async function processCancellationMailQueue() {
+  if (!db.prepare('SELECT 1 FROM cancellation_mail_jobs LIMIT 1').get()) return
+  const claimed = transaction(() => {
+    const now = Date.now()
+    db.prepare('DELETE FROM cancellation_mail_jobs WHERE created_at<=?').run(now - 300_000)
+    const job = db.prepare('SELECT * FROM cancellation_mail_jobs ORDER BY created_at LIMIT 1').get()
+    if (!job) return
+    // Claim once: requesting another link is always available subject to the same quotas.
+    // Avoid a duplicate cancellation email after an ambiguous SMTP result.
+    db.prepare('DELETE FROM cancellation_mail_jobs WHERE id=?').run(job.id)
+    const row = db.prepare('SELECT value FROM reservations WHERE id=? AND event_id=?')
+      .get(job.reservation_id, job.event_id)
+    if (!row) return
+    const record = JSON.parse(row.value)
+    const address = normalizeMailbox(record.email)
+    if (!address || record.emailVerified === false || !record.places?.length ||
+        cancellationMailboxHash(address) !== job.mailbox_hash) return
+    const event = ticketEvent(job.event_id)
+    if (!event) return
+    const access = createBookingLink(event, job.reservation_id, now + CANCELLATION_LINK_TTL)
+    return { address, event, link: access.link, id: job.id }
+  })
+  if (!claimed) return
+  try {
+    await sendCancellationMail(claimed.address, claimed.event, claimed.link)
+  } catch (error) {
+    // An SMTP error may follow acceptance. Keep the 30-minute link usable if it arrives.
+    logMailFailure('cancellation_link', error, claimed.id)
+  }
 }
 
 function renewHold(token) {
@@ -390,18 +546,161 @@ function renewHold(token) {
     return { result: 'held', remainingMs: expires - now, canExtend: expires < deadline }
   })
 }
-function validateWorkspace(workspace) {
-  if (!workspace || !Array.isArray(workspace.events) || !Array.isArray(workspace.venues) || !workspace.venues.length || !workspace.events.length) throw Object.assign(new Error('Некорректные данные событий или площадок.'), { status: 400 })
-  if (workspace.events.length > 100 || workspace.venues.length > 100) throw Object.assign(new Error('Слишком много событий или площадок.'), { status: 400 })
-  if (workspace.events.some((event) => typeof event.id !== 'string' || !event.id || typeof event.title !== 'string') || workspace.venues.some((venue) => typeof venue.id !== 'string' || !venue.id || !Array.isArray(venue.sections))) throw Object.assign(new Error('Некорректная структура данных.'), { status: 400 })
+const invalidPosterMessage = 'Загрузите афишу в формате JPG, PNG или WebP с разрешением до 4096 × 4096.'
+async function validateWorkspace(workspace, previous) {
+  if (!workspace || !Array.isArray(workspace.events) || !Array.isArray(workspace.venues) || !workspace.venues.length || !workspace.events.length) throw new PublicHttpError(400, 'Некорректные данные событий или площадок.')
+  if (workspace.events.length > 100 || workspace.venues.length > 100) throw new PublicHttpError(400, 'Слишком много событий или площадок.')
+  if (workspace.events.some((event) => !event || typeof event.id !== 'string' || !event.id || typeof event.title !== 'string') || workspace.venues.some((venue) => !venue || typeof venue.id !== 'string' || !venue.id || !Array.isArray(venue.sections))) throw new PublicHttpError(400, 'Некорректная структура данных.')
+  if (new Set(workspace.events.map(event => event.id)).size !== workspace.events.length)
+    throw new PublicHttpError(400, 'Идентификаторы событий должны быть уникальными.')
+  if (new Set(workspace.venues.map(venue => venue.id)).size !== workspace.venues.length)
+    throw new PublicHttpError(400, 'Идентификаторы площадок должны быть уникальными.')
+  const previousEvents = new Map(previous?.events.map(event => [event.id, event]))
+  const posters = new Set()
   for (const event of workspace.events) {
-    for (const version of [event, event.published].filter(Boolean)) {
+    const old = previousEvents.get(event.id)
+    for (const [version, before] of [[event, old], [event.published, old?.published]]) {
+      if (!version) continue
+      // An existing unsupported value is hidden by the renderer. Permit unrelated
+      // edits until the organizer replaces it, without allowing it on new versions.
+      for (const [value, oldValue, validate, message] of [
+        [version.contacts?.venueVk, before?.contacts?.venueVk, vkContactUrl, 'Укажите ссылку ВКонтакте на vk.com или vk.ru.'],
+        [version.contacts?.ensembleVk, before?.contacts?.ensembleVk, vkContactUrl, 'Укажите ссылку ВКонтакте на vk.com или vk.ru.'],
+        [version.theme?.fontData, before?.theme?.fontData, eventFontData, 'Загрузите шрифт WOFF2, WOFF, TTF или OTF размером до 1,5 МБ.'],
+      ]) {
+        if (value != null && value !== '' && value !== oldValue && !validate(value)) throw new PublicHttpError(400, message)
+      }
+      const poster = version.theme?.poster
+      if (poster != null && poster !== '' && poster !== before?.theme?.poster) {
+        if (!eventPosterData(poster)) throw new PublicHttpError(400, invalidPosterMessage)
+        posters.add(poster)
+      }
       const error = eventEndError(version, eventTimeZone)
-      if (error) throw Object.assign(new Error(error[1]), { status: 400 })
+      if (error) throw new PublicHttpError(400, error[1])
+    }
+  }
+  for (const poster of posters) {
+    const comma = poster.indexOf(',')
+    const format = poster.slice('data:image/'.length, poster.indexOf(';')).toLowerCase()
+    const bytes = Buffer.from(poster.slice(comma + 1), 'base64')
+    let info
+    try { info = await sharp(bytes, { limitInputPixels: 4096 * 4096 }).metadata() } catch {
+      throw new PublicHttpError(400, invalidPosterMessage)
+    }
+    if (!info || info.format !== format || !info.width || !info.height ||
+        info.width > 4096 || info.height > 4096 || (info.pages || 1) !== 1) {
+      throw new PublicHttpError(400, invalidPosterMessage)
     }
   }
 }
-function publicState() {
+const layoutConflictMessage = 'Не удалось опубликовать схему зала. Сохраните места, на которые оформлены приглашения, которые удерживают зрители или которые закрыты организатором, и повторите публикацию.'
+const invalidLayoutMessage = 'Проверьте опубликованную схему зала: секторы, ряды и места должны быть корректными и уникальными.'
+const maxLayoutConflicts = 8
+
+function checkPublication(current, workspace, now) {
+  const previous = new Map(current.events.map(event => [event.id, event.published?.venue]))
+  const next = new Map(workspace.events.map(event => [event.id, event.published?.venue]))
+  const changes = []
+  const conflicts = new Map()
+  for (const [id, before] of previous) {
+    const after = next.get(id)
+    if (JSON.stringify(before) === JSON.stringify(after) && next.has(id)) continue
+    const { previous: seats, preserves } = compareLayouts(before, after)
+    const addConflict = (seatId, reason, place = seats.get(seatId)) => {
+      const key = JSON.stringify([id, reason, seatId])
+      if (conflicts.has(key)) return
+      conflicts.set(key, {
+        reason,
+        ...(place && { sector: String(place.section).slice(0, 100), row: String(place.row).slice(0, 40), number: String(place.number).slice(0, 20) }),
+      })
+    }
+    for (const booking of rowsByEvent('reservations', id)) {
+      for (const place of booking.places) {
+        if (!preserves(place.id) || !sameSeat(place, seats.get(place.id))) addConflict(place.id, 'booked')
+      }
+    }
+    for (const place of rowsByEvent('blocks', id)) {
+      if (!preserves(place.id)) addConflict(place.id, 'blocked')
+    }
+    for (const hold of heldSeats(id, now)) {
+      if (!preserves(hold.id)) addConflict(hold.id, 'held')
+    }
+    if (before && after && seats.size) {
+      const oldLayout = layoutKey(before)
+      const newLayout = layoutKey(after)
+      if (oldLayout !== newLayout) changes.push({ id, oldLayout, newLayout })
+    }
+  }
+  return { changes, conflicts: [...conflicts.values()] }
+}
+
+function validatePublishedLayouts(workspace, current) {
+  const previous = new Map(current?.events.map(event => [event.id, event.published?.venue]))
+  for (const event of workspace.events) {
+    const published = event.published
+    if (!published) continue
+    if (published.id !== event.id || !published.venue || (JSON.stringify(previous.get(event.id)) !== JSON.stringify(published.venue) &&
+        !publishedLayoutIsValid(published.venue))) throw new PublicHttpError(400, invalidLayoutMessage)
+  }
+}
+
+function validateBackupPlaces(workspace, bookings, blocks) {
+  const events = new Map(workspace.events.map(event => [event.id, event.published ? seatMap(event.published.venue) : null]))
+  const bookingIds = new Set()
+  const usedByEvent = new Map()
+  const count = { bookings: 0, seats: 0, blocks: 0 }
+  for (const [groups, isBooking] of [[bookings, true], [blocks, false]]) {
+    for (const [id, records] of Object.entries(groups)) {
+      const seats = events.get(id)
+      const used = usedByEvent.get(id) || new Set()
+      usedByEvent.set(id, used)
+      if (!events.has(id) || !Array.isArray(records) || records.some(record => {
+        if (!record || typeof record.id !== 'string' || !record.id) return true
+        if (isBooking && bookingIds.has(record.id)) return true
+        if (isBooking) bookingIds.add(record.id)
+        const places = isBooking ? record.places : [record]
+        if (!Array.isArray(places) || !places.length || places.length > 4) return true
+        for (const place of places) {
+          if (!sameSeat(place, seats?.get(place?.id)) || used.has(place.id)) return true
+          used.add(place.id)
+        }
+        if (isBooking) { count.bookings++; count.seats += places.length }
+        else count.blocks++
+        return false
+      })) throw new PublicHttpError(400, 'В JSON есть повторяющиеся или некорректные места и брони.')
+    }
+  }
+  return count
+}
+
+const importPreviewKey = randomBytes(32)
+const importPreviewTtl = 5 * 60_000
+const importConflict = {
+  code: 'HALL_IMPORT_CONFLICT',
+  error: 'Импорт не выполнен: есть оформленные приглашения или удерживаемые места. Используйте отдельную пустую базу для восстановления.',
+}
+const importPreviewRequired = {
+  code: 'IMPORT_PREVIEW_REQUIRED',
+  error: 'Подтверждение устарело или данные изменились. Обновите кабинет, выберите JSON заново и проверьте изменения.',
+}
+function importStateFingerprint(revision) {
+  const digest = createHash('sha256').update(String(revision))
+  for (const { event_id, seat_id, value } of db.prepare('SELECT event_id, seat_id, value FROM blocks ORDER BY event_id, seat_id').iterate()) {
+    digest.update(JSON.stringify([event_id, seat_id, value]) + '\n')
+  }
+  return digest.digest('hex')
+}
+const importPreviewMac = (session, expires, fileDigest, stateDigest) => createHmac('sha256', importPreviewKey)
+  .update(JSON.stringify([session, expires, fileDigest, stateDigest])).digest('hex')
+function matchesImportPreview(token, session, fileDigest, stateDigest, now) {
+  if (typeof token !== 'string' || !/^\d{13}\.[a-f0-9]{64}$/.test(token)) return false
+  const [expires, signature] = token.split('.')
+  if (Number(expires) <= now) return false
+  const expected = importPreviewMac(session, Number(expires), fileDigest, stateDigest)
+  return timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(expected, 'hex'))
+}
+
+function publicState(params) {
   const { workspace, revision } = readWorkspace()
   const now = Date.now()
   const events = workspace.events.filter((event) => event.published).map((event) => ({
@@ -410,14 +709,25 @@ function publicState() {
   }))
   const publishedIds = new Set(events.map((event) => event.id))
   const venues = [...new Map(events.filter((event) => event.published.venue).map((event) => [event.published.venue.id, event.published.venue])).values()]
-  const visibleByEvent = (table, project) => Object.fromEntries(Object.entries(allByEvent(table))
-    .filter(([id]) => publishedIds.has(id))
-    .map(([id, rows]) => [id, rows.map(project)]))
+  const activeEventId = publishedIds.has(workspace.activeEventId) ? workspace.activeEventId : null
+  const hallOnly = params?.get('occupancy') === 'hall'
+  const hallId = hallOnly ? (params.get('event') || activeEventId) : null
+  const visibleByEvent = (table, project) => {
+    if (hallOnly) {
+      // Only a published event can contribute attendance data to a public response.
+      if (!publishedIds.has(hallId)) return {}
+      const rows = rowsByEvent(table, hallId)
+      return rows.length ? Object.fromEntries([[hallId, rows.map(project)]]) : {}
+    }
+    return Object.fromEntries(Object.entries(allByEvent(table))
+      .filter(([id]) => publishedIds.has(id))
+      .map(([id, rows]) => [id, rows.map(project)]))
+  }
   return {
     revision,
     mailEnabled,
     eventTimeZone,
-    workspace: { activeEventId: publishedIds.has(workspace.activeEventId) ? workspace.activeEventId : null, venues, events },
+    workspace: { activeEventId, venues, events },
     reservations: visibleByEvent('reservations', (row) => ({ id: row.id, places: row.places })),
     blocks: visibleByEvent('blocks', ({ id, section, row, number }) => ({ id, section, row, number })),
   }
@@ -425,44 +735,45 @@ function publicState() {
 function adminState() { return { ...readWorkspace(), eventTimeZone, reservations: allByEvent('reservations'), blocks: allByEvent('blocks') } }
 
 export const server = createServer(async (req, res) => {
+  const correlationId = randomUUID()
+  let path
   try {
     const url = new URL(req.url, siteOrigin)
-    const path = url.pathname
+    path = url.pathname
     if (!path.startsWith('/api/')) return fail(res, 404, 'Не найдено.')
     if (req.method !== 'GET' && req.headers.origin !== siteOrigin) return fail(res, 403, 'Неверный источник запроса.')
     if (path === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true })
     if (path === '/api/support' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка сообщений временно недоступна. Попробуйте позже или откройте страницу «Контакты».')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      const retryAfter = transaction(() => {
-        const wait = rateLimitWait('support-ip', ip, 3, 1800000)
-        if (wait) return wait
-        consumeRateLimit('support-ip', ip, 3, 1800000)
-        return 0
-      })
-      if (retryAfter) return send(res, 429, { error: 'Слишком много сообщений.', retryAfter })
-      const { name, email, message, page, trap, consent } = await body(req, 4096)
+      const ip = requestIp(req)
+      const { name, email, message, page, trap, consent } = (await body(req, smallBodyLimit)) || {}
       if (trap) return send(res, 200, { ok: true })
       const cleanName = typeof name === 'string' ? name.trim() : ''
-      const cleanEmail = typeof email === 'string' ? email.trim() : ''
+      const cleanEmail = normalizeMailbox(email)
       const cleanMessage = typeof message === 'string' ? message.trim() : ''
       const cleanPage = typeof page === 'string' ? page.slice(0, 300) : ''
-      if (consent !== true || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanMessage.length < 1 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
+      if (consent !== true || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || !cleanEmail || cleanMessage.length < 1 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
+      const retryAfter = transaction(() => consumeMailQuotas([
+        ['support-ip', ip, 3, 1800000],
+        ['support-address', cleanEmail, 3, 1800000],
+        ['support-global', 'all', 60, 1800000],
+      ]))
+      if (retryAfter) return mailThrottled(res, retryAfter, 'Слишком много сообщений.')
       const reference = `KR-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(5).toString('hex').toUpperCase()}`
       try {
         await sendSupportMail({ name: cleanName, email: cleanEmail, message: cleanMessage, page: cleanPage, reference })
       } catch (error) {
-        console.error('Support email failed:', error)
+        logMailFailure('support_message', error, correlationId)
         return fail(res, 503, 'Не удалось отправить сообщение. Попробуйте позже.')
       }
       let confirmationSent = false
       try {
         await sendSupportConfirmation({ name: cleanName, email: cleanEmail, reference })
         confirmationSent = true
-      } catch (error) { console.error('Support confirmation failed:', error) }
+      } catch (error) { logMailFailure('support_confirmation', error, correlationId) }
       return send(res, 200, { ok: true, reference, confirmationSent })
     }
-    if (path === '/api/public' && req.method === 'GET') return send(res, 200, publicState())
+    if (path === '/api/public' && req.method === 'GET') return send(res, 200, publicState(url.searchParams))
     if (path === '/api/public/seats' && req.method === 'GET') {
       const eventId = url.searchParams.get('event')
       const event = publishedEvent(eventId)
@@ -481,7 +792,7 @@ export const server = createServer(async (req, res) => {
       const data = await body(req, 16_384)
       if (!data || typeof data !== 'object') return fail(res, 400, 'Некорректный запрос.')
       if (req.method === 'POST') {
-        const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+        const ip = requestIp(req)
         if (limited('seat-hold', ip, 24, 600000)) return fail(res, 429, 'Слишком много попыток. Попробуйте позже.')
         return send(res, 200, transaction(() => createHold(data, ip)))
       }
@@ -490,21 +801,26 @@ export const server = createServer(async (req, res) => {
       deleteHold(data.token)
       return send(res, 200, { ok: true })
     }
-    if (path === '/api/login' && req.method === 'POST') {
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+    const handledAuth = path === '/api/login' || path === '/api/logout' || path.startsWith('/api/organizer/')
+      ? await adminAuth.handle(path, req, res, correlationId) : false
+    if (handledAuth === true) return
+    if (path === '/api/login' && req.method === 'POST' && passwordHash) {
+      const ip = requestIp(req)
       if (limited('login', ip, 8, 600000)) return fail(res, 429, 'Слишком много попыток входа. Подождите и попробуйте позже.')
-      const supplied = String((await body(req)).password || '')
+      const { password: supplied } = handledAuth?.legacy || await body(req, smallBodyLimit)
+      if (typeof supplied !== 'string' || Buffer.byteLength(supplied, 'utf8') > maxPasswordBytes)
+        return fail(res, 400, 'Проверьте пароль и попробуйте ещё раз.')
       const digest = scryptSync(supplied, passwordSalt, 32)
       if (!timingSafeEqual(digest, passwordHash)) return fail(res, 401, 'Пароль не подошёл. Проверьте раскладку и попробуйте ещё раз.')
       clearLimit('login', ip)
       const token = randomBytes(32).toString('hex')
-      sessions.set(token, Date.now() + 12 * 60 * 60 * 1000)
-      return send(res, 200, { ok: true }, { 'Set-Cookie': `kruzheva_session=${token}; HttpOnly; SameSite=Strict; Path=/api; Max-Age=43200${siteOrigin.startsWith('https:') ? '; Secure' : ''}` })
-    }
-    if (path === '/api/logout' && req.method === 'POST') {
-      const token = /(?:^|;\s*)kruzheva_session=([^;]+)/.exec(req.headers.cookie || '')?.[1]
-      if (token) sessions.delete(token)
-      return send(res, 200, { ok: true }, { 'Set-Cookie': `kruzheva_session=; HttpOnly; SameSite=Strict; Path=/api; Max-Age=0${siteOrigin.startsWith('https:') ? '; Secure' : ''}` })
+      const now = Date.now()
+      pruneSessions(now)
+      const previous = sessionToken(req)
+      if (previous) sessions.delete(previous)
+      if (sessions.size >= adminSessionCap) sessions.delete(sessions.keys().next().value)
+      sessions.set(token, now + adminSessionSeconds * 1000)
+      return send(res, 200, { ok: true }, { 'Set-Cookie': [sessionCookie(token, adminSessionSeconds), adminAuth.clear(req)] })
     }
     if (path === '/api/bookings' && req.method === 'POST') {
       const ip = requestIp(req)
@@ -514,8 +830,9 @@ export const server = createServer(async (req, res) => {
       const hasIdentity = namePart(ticket?.lastName) && namePart(ticket?.firstName) && namePart(ticket?.middleName, true)
       const guest = hasIdentity ? [ticket.lastName, ticket.firstName, ticket.middleName].filter(Boolean).join(' ') : ticket?.guest
       const phone = typeof ticket?.phone === 'string' ? ticket.phone.trim() : ''
-      const email = typeof ticket?.email === 'string' ? ticket.email.trim() : ''
-      const validContact = /^\+?[0-9 ()-]{10,35}$/.test(phone) && /^\d{10,15}$/.test(phone.replace(/\D/g, '')) && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      const email = normalizeMailbox(ticket?.email)
+      if (isAdmin && hasIdentity && ticket.email && !email) return fail(res, 400, 'Проверьте адрес электронной почты.')
+      const validContact = /^\+?[0-9 ()-]{10,35}$/.test(phone) && /^\d{10,15}$/.test(phone.replace(/\D/g, '')) && Boolean(email)
       if ((!isAdmin && (consent !== true || !hasIdentity || !validContact)) || trap || !ticket || typeof ticket.id !== 'string' || !/^[A-Za-z0-9_-]{10,64}$/.test(ticket.id) || !/^[\p{L} .'-]{2,160}$/u.test(guest || '') || !Array.isArray(ticket.places) || ticket.places.length < 1 || ticket.places.length > 4) return fail(res, 400, 'Проверьте данные приглашения и согласие.')
       const verificationToken = ticket.emailVerificationToken
       if (!isAdmin) {
@@ -538,12 +855,12 @@ export const server = createServer(async (req, res) => {
           const hold = createHold({ eventId, layout, seats }, ip, true)
           if (hold.result !== 'held') return hold
           const valid = seatMap(publishedEvent(eventId).venue)
-          const record = { id, guest, lastName, firstName, middleName, phone, email: email.toLowerCase(), places: seats.map(seat => valid.get(seat)) }
+          const record = { id, guest, lastName, firstName, middleName, phone, email, places: seats.map(seat => valid.get(seat)) }
           db.prepare('INSERT INTO pending_invitations (id,token_hash,event_id,layout,hold_token,expires_at,value) VALUES (?,?,?,?,?,?,?)')
             .run(id, hash, eventId, layout, hold.token, hold.expiresAt, JSON.stringify(record))
           return { result: 'created' }
         })
-        return send(res, 200, started.result === 'created' ? await sendPendingCode(id, verificationToken, ip) : started)
+        return send(res, 200, started.result === 'created' ? await sendPendingCode(id, verificationToken, ip, correlationId) : started)
       }
       if (limited('booking', ip, 8, 600000)) return fail(res, 429, 'Слишком много оформлений. Попробуйте позже.')
       const result = transaction(() => {
@@ -572,7 +889,7 @@ export const server = createServer(async (req, res) => {
       return send(res, 200, { result, emailSent: false })
     }
     if (path === '/api/bookings/checkout' && req.method === 'POST') {
-      const { id, token, action, code } = (await body(req, 4096)) || {}
+      const { id, token, action, code } = (await body(req, smallBodyLimit)) || {}
       const row = typeof id === 'string' && validVerificationToken(token) && pendingById(id)
       if (!row || row.token_hash !== tokenHash(token)) return send(res, 200, expiredInvitation)
       if (action === 'status') return send(res, 200, pendingState(row))
@@ -580,16 +897,16 @@ export const server = createServer(async (req, res) => {
         if (!row.issued) deleteHold(row.hold_token)
         return send(res, 200, pendingState(row))
       }
-      if (action === 'resend' && mailEnabled) return send(res, 200, await sendPendingCode(id, token, requestIp(req)))
+      if (action === 'resend' && mailEnabled) return send(res, 200, await sendPendingCode(id, token, requestIp(req), correlationId))
       if (action === 'confirm' && typeof code === 'string' && /^\d{6}$/.test(code)) {
-        return send(res, 200, await confirmPendingInvitation(id, token, code))
+        return send(res, 200, await confirmPendingInvitation(id, token, code, correlationId))
       }
       return fail(res, 400, 'Проверьте данные и попробуйте ещё раз.')
     }
     if (path === '/api/bookings/email-verification' && ['POST', 'PATCH'].includes(req.method)) {
       if (!mailEnabled) return fail(res, 503, 'Отправка писем временно недоступна.')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      const { bookingId, token, email, code, intent } = (await body(req, 4096)) || {}
+      const ip = requestIp(req)
+      const { bookingId, token, email, code, intent } = (await body(req, smallBodyLimit)) || {}
       const check = typeof bookingId === 'string' && typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
         ? db.prepare('SELECT * FROM invitation_email_checks WHERE reservation_id=? AND token_hash=? AND expires_at>?').get(bookingId, tokenHash(token), Date.now())
         : null
@@ -599,8 +916,8 @@ export const server = createServer(async (req, res) => {
         return send(res, 200, { ok: true, verified: true, emailSent: current.mailStatus === 'sent', pending: current.mailStatus === 'pending' })
       }
       if (req.method === 'POST') {
-        const address = typeof email === 'string' ? email.trim().toLowerCase() : ''
-        if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return fail(res, 400, 'Проверьте адрес электронной почты.')
+        const address = normalizeMailbox(email)
+        if (!address) return fail(res, 400, 'Проверьте адрес электронной почты.')
         const value = String(randomInt(1000000)).padStart(6, '0')
         const digest = tokenHash(token + ':' + value + ':' + address)
         const now = Date.now()
@@ -641,7 +958,8 @@ export const server = createServer(async (req, res) => {
             .run(address, digest, sentAt + 600000, sentAt + 60000, bookingId, lease)
           if (!updated.changes) return fail(res, 409, 'Состояние подтверждения изменилось. Откройте окно ещё раз.')
           return send(res, 200, { ok: true, retryAfter: 60 })
-        } catch {
+        } catch (error) {
+          logMailFailure('invitation_verification', error, correlationId)
           release()
           return fail(res, 503, 'Не удалось отправить код. Попробуйте ещё раз.')
         }
@@ -681,143 +999,128 @@ export const server = createServer(async (req, res) => {
       } catch (error) {
         revokeInvitations(entries)
         setMailStatus(event.id, bookingId, 'failed')
-        console.error('Invitation email failed:', error)
+        logMailFailure('verified_invitation_delivery', error, correlationId)
         return send(res, 200, { ok: true, emailSent: false })
       }
     }
     if (path === '/api/bookings/cancellation-email' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка писем недоступна. Для помощи свяжитесь с организатором.')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      if (limited('cancellation-email-ip', ip, 6, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
-      const { eventId, bookingId, email, trap } = (await body(req, 4096)) || {}
+      const ip = requestIp(req)
+      const { eventId, bookingId, email, trap } = (await body(req, smallBodyLimit)) || {}
       if (trap) return send(res, 200, { ok: true })
-      const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
-      if (typeof eventId !== 'string' || typeof bookingId !== 'string' || normalizedEmail.length > 254 ||
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return fail(res, 400, 'Проверьте адрес электронной почты. Введите его в формате name@example.ru.')
-      if (limited('cancellation-email-address', normalizedEmail, 3, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
-      const row = db.prepare('SELECT value FROM reservations WHERE id=? AND event_id=?').get(bookingId, eventId)
-      const record = row && JSON.parse(row.value)
-      const event = record && ticketEvent(eventId)
-      if (!event || record.emailVerified === false || !record.places.length || record.email?.trim().toLowerCase() !== normalizedEmail) return send(res, 200, { ok: true })
-      const access = createBookingLink(event, bookingId, Date.now() + CANCELLATION_LINK_TTL)
-      try {
-        await sendCancellationMail(normalizedEmail, event, access.link)
-      } catch (error) {
-        db.prepare('DELETE FROM booking_links WHERE token_hash=?').run(tokenHash(access.token))
-        console.error('Cancellation email failed:', error)
-      }
+      const address = normalizeMailbox(email)
+      if (typeof eventId !== 'string' || !eventId || eventId.length > 200 ||
+          typeof bookingId !== 'string' || !bookingId || bookingId.length > 200 || !address)
+        return fail(res, 400, 'Проверьте адрес электронной почты. Введите его в формате name@example.ru.')
+      const retryAfter = transaction(() => {
+        const wait = consumeMailQuotas([
+          ['cancellation-email-ip', ip, 6, 1800000],
+          ['cancellation-email-address', address, 3, 1800000],
+          ['cancellation-email-global', 'all', 120, 1800000],
+        ])
+        if (!wait) db.prepare('INSERT INTO cancellation_mail_jobs VALUES (?,?,?,?,?)')
+          .run(correlationId, eventId, bookingId, cancellationMailboxHash(address), Date.now())
+        return wait
+      })
+      if (retryAfter) return mailThrottled(res, retryAfter)
       return send(res, 200, { ok: true })
     }
     if (path === '/api/tickets/recovery' && ['POST', 'PATCH'].includes(req.method)) {
       if (!mailEnabled) return fail(res, 503, 'Отправка кодов сейчас недоступна.')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      const input = (await body(req, 4096)) || {}
+      const ip = requestIp(req)
+      const input = (await body(req, smallBodyLimit)) || {}
       const now = Date.now()
       if (req.method === 'POST') {
         const { eventId, requestId, trap } = input
         if (trap) return send(res, 200, { ok: true })
-        let token = requestId
-        let previous = null
-        let email
-        if (token) {
-          if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return fail(res, 410, 'Код больше не действует. Запросите новый.')
-          previous = db.prepare('SELECT * FROM recovery_challenges WHERE token_hash=? AND expires_at>?').get(tokenHash(token), now)
-          if (!previous) return fail(res, 410, 'Код больше не действует. Запросите новый.')
-          if (previous.resend_after > now) return send(res, 429, { error: 'Новый код можно запросить позже.', retryAfter: Math.ceil((previous.resend_after - now) / 1000) })
-          email = previous.email
-        } else {
-          email = String(input.email || '').trim().toLowerCase()
-          if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 400, 'Проверьте адрес электронной почты.')
+        const resending = requestId !== undefined
+        if (resending && (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(requestId)))
+          return fail(res, 410, 'Код больше не действует. Запросите новый.')
+        const address = normalizeMailbox(input.email)
+        if (!resending) {
+          if (!address)
+            return fail(res, 400, 'Проверьте адрес электронной почты.')
           if (typeof eventId !== 'string' || !publishedEvent(eventId)) return fail(res, 404, 'Событие недоступно.')
-          token = randomBytes(32).toString('base64url')
         }
-        const retryAfter = transaction(() => {
-          const wait = Math.max(rateLimitWait('recovery-code-ip', ip, 6, 1800000), rateLimitWait('recovery-code-address', email, 3, 1800000))
-          if (wait) return wait
-          consumeRateLimit('recovery-code-ip', ip, 6, 1800000)
-          consumeRateLimit('recovery-code-address', email, 3, 1800000)
-          return 0
+        const token = resending ? requestId : randomBytes(32).toString('base64url')
+        const hash = tokenHash(token)
+        const delivery = transaction(() => {
+          const previous = resending ? db.prepare('SELECT * FROM recovery_challenges WHERE token_hash=? AND expires_at>?').get(hash, now) : null
+          if (resending && !previous) return { expired: true }
+          if (previous?.resend_after > now) return { wait: Math.ceil((previous.resend_after - now) / 1000) }
+          const email = previous?.email ?? address
+          if (!normalizeMailbox(email)) return { expired: true }
+          const limits = [
+            ['recovery-code-ip', ip, 6, 1800000],
+            ['recovery-code-address', email, 3, 1800000],
+            ['recovery-code-cooldown', email, 1, 60000],
+            ['recovery-code-global', 'all', 300, 1800000],
+          ]
+          const wait = consumeMailQuotas(limits)
+          if (wait) return { wait }
+          const lease = now + 60000
+          if (previous) db.prepare('UPDATE recovery_challenges SET resend_after=? WHERE token_hash=?').run(lease, hash)
+          return { email, previous, lease }
         })
-        if (retryAfter) return send(res, 429, { error: 'Слишком много запросов.', retryAfter })
-        if (!previous) {
-          const exists = db.prepare('SELECT value FROM reservations WHERE event_id=?').all(eventId)
-            .some(row => { const record = JSON.parse(row.value); return record.emailVerified !== false && record.email?.trim().toLowerCase() === email && record.places?.length; });
-          if (!exists) return send(res, 200, { ok: true, notFound: true });
-        }
+        if (delivery.expired) return fail(res, 410, 'Код больше не действует. Запросите новый.')
+        if (delivery.wait) return mailThrottled(res, delivery.wait)
+        const { email, previous, lease } = delivery
         let code, digest
         do {
           code = String(randomInt(1000000)).padStart(6, '0')
           digest = tokenHash(token + ':' + code + ':' + email)
         } while (digest === previous?.code_hash)
-        const expiresAt = now + 600000
-        const resendAfter = now + 60000
-        if (previous) {
-          db.prepare('UPDATE recovery_challenges SET code_hash=?,expires_at=?,resend_after=?,attempts=0 WHERE token_hash=?')
-            .run(digest, expiresAt, resendAfter, tokenHash(token))
-        } else {
-          db.prepare('INSERT INTO recovery_challenges VALUES (?,?,?,?,?,?,0)')
-            .run(tokenHash(token), eventId, email, digest, expiresAt, resendAfter)
-        }
         try {
           await sendEmailVerificationCode(email, code)
-          return send(res, 200, { ok: true, requestId: token, retryAfter: 60 })
         } catch (error) {
-          if (previous) db.prepare('UPDATE recovery_challenges SET code_hash=?,expires_at=?,resend_after=?,attempts=? WHERE token_hash=?')
-            .run(previous.code_hash, previous.expires_at, previous.resend_after, previous.attempts, tokenHash(token))
-          else db.prepare('DELETE FROM recovery_challenges WHERE token_hash=?').run(tokenHash(token))
-          console.error('Recovery code email failed:', error)
+          logMailFailure('recovery_verification', error, correlationId)
+          if (previous) db.prepare('UPDATE recovery_challenges SET resend_after=? WHERE token_hash=? AND resend_after=? AND code_hash=?')
+            .run(previous.resend_after, hash, lease, previous.code_hash)
           return fail(res, 503, 'Не удалось отправить код. Попробуйте позже.')
         }
+        const sentAt = Date.now()
+        if (previous) {
+          const result = db.prepare('UPDATE recovery_challenges SET code_hash=?,expires_at=?,resend_after=?,attempts=0 WHERE token_hash=? AND resend_after=? AND code_hash=?')
+            .run(digest, sentAt + 600000, sentAt + 60000, hash, lease, previous.code_hash)
+          if (!result.changes) return fail(res, 410, 'Код больше не действует. Запросите новый.')
+        } else {
+          db.prepare('INSERT INTO recovery_challenges VALUES (?,?,?,?,?,?,0)')
+            .run(hash, eventId, email, digest, sentAt + 600000, sentAt + 60000)
+        }
+        return send(res, 200, { ok: true, requestId: token, retryAfter: 60 })
       }
       const { requestId, code } = input
       if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(requestId) || typeof code !== 'string' || !/^\d{6}$/.test(code))
         return fail(res, 400, 'Введите шесть цифр из письма.')
-      if (consumeRateLimit('recovery-confirm-ip', ip, 20, 900000)) return fail(res, 429, 'Слишком много попыток. Попробуйте позже.')
-      const challenge = db.prepare('SELECT * FROM recovery_challenges WHERE token_hash=?').get(tokenHash(requestId))
-      if (!challenge || challenge.expires_at <= now) return fail(res, 410, 'Код больше не действует. Запросите новый.')
-      if (challenge.attempts >= 5) return fail(res, 429, 'Слишком много попыток. Запросите новый код позже.')
-      const digest = tokenHash(requestId + ':' + code + ':' + challenge.email)
-      if (!timingSafeEqual(Buffer.from(digest), Buffer.from(challenge.code_hash))) {
-        db.prepare('UPDATE recovery_challenges SET attempts=attempts+1 WHERE token_hash=?').run(tokenHash(requestId))
-        return fail(res, 400, 'Код не подошёл. Проверьте цифры из письма.')
-      }
-      db.prepare('DELETE FROM recovery_challenges WHERE token_hash=?').run(tokenHash(requestId))
-      const bookings = db.prepare('SELECT value FROM reservations WHERE event_id=?').all(challenge.event_id)
-        .map(row => JSON.parse(row.value))
-        .filter(record => record.emailVerified !== false && record.email?.trim().toLowerCase() === challenge.email && record.places?.length)
-        .slice(0, 10)
-        .map(({ id, guest, places, seatOrdinals }) => ({ id, guest, places, ...(seatOrdinals ? { seatOrdinals } : {}) }))
-      return send(res, 200, { ok: true, bookings })
+      const hash = tokenHash(requestId)
+      const result = transaction(() => {
+        if (consumeRateLimit('recovery-confirm-ip', ip, 20, 900000)) return 429
+        const challenge = db.prepare('SELECT * FROM recovery_challenges WHERE token_hash=?').get(hash)
+        if (!challenge || challenge.expires_at <= now) return 410
+        if (challenge.attempts >= 5) return 429
+        const digest = tokenHash(requestId + ':' + code + ':' + challenge.email)
+        if (!timingSafeEqual(Buffer.from(digest), Buffer.from(challenge.code_hash))) {
+          db.prepare('UPDATE recovery_challenges SET attempts=attempts+1 WHERE token_hash=?').run(hash)
+          return 400
+        }
+        db.prepare('DELETE FROM recovery_challenges WHERE token_hash=?').run(hash)
+        return db.prepare('SELECT value FROM reservations WHERE event_id=? ORDER BY id').all(challenge.event_id)
+          .map(row => JSON.parse(row.value))
+          .filter(record => record.emailVerified !== false && record.email?.trim().toLowerCase() === challenge.email && record.places?.length)
+          .map(({ id, guest, places, seatOrdinals }) => ({ id, guest, places, ...(seatOrdinals ? { seatOrdinals } : {}) }))
+      })
+      if (result === 410) return fail(res, 410, 'Код больше не действует. Запросите новый.')
+      if (result === 429) return fail(res, 429, 'Слишком много попыток. Запросите новый код позже.')
+      if (result === 400) return fail(res, 400, 'Код не подошёл. Проверьте цифры из письма.')
+      return send(res, 200, { ok: true, bookings: result })
     }
     if (path === '/api/tickets/email' && req.method === 'POST') {
-      if (!mailEnabled) return fail(res, 503, 'Отправка писем недоступна. Для помощи свяжитесь с организатором.')
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
-      if (limited('email-ip', ip, 6, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
-      const { email, trap } = await body(req)
-      const normalizedEmail = String(email || '').trim().toLowerCase()
-      if (trap) return send(res, 200, { ok: true })
-      if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return fail(res, 400, 'Проверьте адрес электронной почты. Введите его в формате name@example.ru.')
-      if (limited('email-address', normalizedEmail, 3, 1800000)) return fail(res, 429, 'Слишком много запросов. Повторите позже.')
-      const matches = db.prepare('SELECT event_id,value FROM reservations').all()
-        .map((row) => ({ eventId: row.event_id, record: JSON.parse(row.value) }))
-        .filter(({ eventId, record }) => record.emailVerified !== false && record.email?.trim().toLowerCase() === normalizedEmail && ticketEvent(eventId))
-        .slice(0, 10)
-      if (!matches.length) return send(res, 200, { ok: true })
-      const entries = []
-      try {
-        for (const { eventId, record } of matches) entries.push(...issueInvitations(ticketEvent(eventId), record))
-        await sendTicketMail(normalizedEmail, entries, true)
-        return send(res, 200, { ok: true })
-      } catch (error) {
-        revokeInvitations(entries)
-        console.error('Recovery email failed:', error)
-        return send(res, 200, { ok: true })
-      }
+      return fail(res, 410, 'Откройте раздел «Мои приглашения» на странице события и подтвердите почту.')
     }
     if (path === '/api/tickets/claim' && req.method === 'POST') {
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+      const ip = requestIp(req)
       if (limited('claim', ip, 10, 600000)) return fail(res, 429, 'Слишком много попыток. Повторите позже.')
-      const { token } = await body(req)
+      const { token } = await body(req, smallBodyLimit)
       if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return fail(res, 400, 'Ссылка на приглашение недействительна. Откройте ссылку из письма или запросите новое письмо.')
       const access = db.prepare('SELECT event_id,reservation_id,expires_at,seat_id FROM ticket_links WHERE token_hash=?').get(tokenHash(token))
       if (!access || access.expires_at < Date.now()) return fail(res, 404, 'Ссылка на приглашение устарела. Запросите письмо ещё раз.')
@@ -833,9 +1136,9 @@ export const server = createServer(async (req, res) => {
       return send(res, 200, { ticket: { id: record.id, guest: record.guest, places: record.places }, event })
     }
     if (path === '/api/bookings/manage' && ['POST', 'DELETE'].includes(req.method)) {
-      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
+      const ip = requestIp(req)
       if (limited('manage-booking', ip, 24, 600000)) return fail(res, 429, 'Слишком много попыток. Повторите позже.')
-      const { token, seats } = (await body(req, 4096)) || {}
+      const { token, seats } = (await body(req, smallBodyLimit)) || {}
       if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return fail(res, 400, 'Ссылка для управления приглашениями недействительна. Запросите письмо ещё раз.')
       const cancelling = req.method === 'DELETE'
       if (cancelling && (!Array.isArray(seats) || seats.length < 1 || seats.length > 4 || seats.some(id => typeof id !== 'string'))) return fail(res, 400, 'Выберите места для отмены.')
@@ -851,30 +1154,51 @@ export const server = createServer(async (req, res) => {
       const venue = readWorkspace().workspace.venues.find((item) => item.id === url.searchParams.get('venue'))
       return venue ? send(res, 200, { venue }) : fail(res, 404, 'Площадка не найдена.')
     }
+    if (path === '/api/admin/entry-list' && req.method === 'GET') {
+      const eventId = url.searchParams.get('event')
+      if (!publishedEvent(eventId)) return fail(res, 404, 'Опубликованный концерт не найден.')
+      const csv = serializeEntryListCsv(rowsByEvent('reservations', eventId))
+      return res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+        'Content-Disposition': 'attachment; filename="entry-list.csv"', 'X-Content-Type-Options': 'nosniff',
+      }).end(csv)
+    }
     if (path === '/api/admin/state' && req.method === 'GET') return send(res, 200, adminState())
     if (path === '/api/admin/occupancy' && req.method === 'GET') return send(res, 200, { reservations: allByEvent('reservations'), blocks: allByEvent('blocks') })
     if (path === '/api/admin/workspace' && req.method === 'PUT') {
-      const data = await body(req)
-      validateWorkspace(data.workspace)
+      const data = await body(req, workspaceBodyLimit)
+      const current = readWorkspace()
+      if (current.revision === data.revision) await validateWorkspace(data.workspace, current.workspace)
       const result = transaction(() => {
-        const current = readWorkspace()
-        if (current.revision !== data.revision) return null
-        db.prepare('UPDATE workspace SET revision=?, value=? WHERE id=1').run(current.revision + 1, JSON.stringify(data.workspace))
-        const ids = data.workspace.events.map((event) => event.id)
-        for (const row of db.prepare('SELECT DISTINCT event_id FROM reservations UNION SELECT DISTINCT event_id FROM blocks').all()) {
-          if (!ids.includes(row.event_id)) {
-            db.prepare('DELETE FROM reservations WHERE event_id=?').run(row.event_id)
-            db.prepare('DELETE FROM blocks WHERE event_id=?').run(row.event_id)
-            db.prepare('DELETE FROM ticket_links WHERE event_id=?').run(row.event_id)
-            db.prepare('DELETE FROM booking_links WHERE event_id=?').run(row.event_id)
-          }
+        if (current.revision !== data.revision || db.prepare('SELECT revision FROM workspace WHERE id=1').get().revision !== current.revision) return null
+        validatePublishedLayouts(data.workspace, current.workspace)
+        const now = Date.now()
+        const { changes, conflicts } = checkPublication(current.workspace, data.workspace, now)
+        if (conflicts.length) {
+          const visible = conflicts.slice(0, maxLayoutConflicts)
+          const more = conflicts.length > visible.length
+          const reasons = { booked: 'оформлено приглашение', held: 'место удерживается', blocked: 'место закрыто' }
+          const places = visible.filter(place => place.sector).map(place =>
+            `${place.sector}, ряд ${place.row}, место ${place.number} — ${reasons[place.reason]}.`)
+          const error = [layoutConflictMessage, ...places, more ? 'Есть и другие затронутые места.' : ''].filter(Boolean).join(' ')
+          return { code: 'HALL_LAYOUT_CONFLICT', error, conflicts: visible, more }
         }
+        // Compatible changes may alter the full layout key; keep only matching, active checkouts valid.
+        const updateCheckout = db.prepare(`UPDATE pending_invitations SET layout=? WHERE event_id=? AND layout=? AND issued=0
+          AND EXISTS (SELECT 1 FROM seat_holds WHERE event_id=pending_invitations.event_id
+            AND token=pending_invitations.hold_token AND expires_at>?)`)
+        for (const { id, oldLayout, newLayout } of changes) updateCheckout.run(newLayout, id, oldLayout, now)
+        db.prepare('UPDATE workspace SET revision=?, value=? WHERE id=1').run(current.revision + 1, JSON.stringify(data.workspace))
         return { revision: current.revision + 1, workspace: data.workspace }
       })
-      return result ? send(res, 200, result) : fail(res, 409, 'Данные изменились в другой вкладке. Обновите страницу.')
+      if (!result) return send(res, 409, {
+        code: 'WORKSPACE_REVISION_CONFLICT',
+        error: 'Данные изменились в другой вкладке. Скопируйте несохранённые правки перед обновлением.',
+      })
+      return send(res, result.code ? 409 : 200, result)
     }
     if (path === '/api/admin/blocks' && req.method === 'POST') {
-      const { eventId, layout, places, reason } = await body(req)
+      const { eventId, layout, places, reason } = await body(req, bulkSeatBodyLimit)
       if (!Array.isArray(places) || !places.length || places.length > 1500) return fail(res, 400, 'Выберите места.')
       const result = transaction(() => {
         const published = publishedEvent(eventId)
@@ -893,7 +1217,7 @@ export const server = createServer(async (req, res) => {
       return send(res, 200, { result })
     }
     if (path === '/api/admin/blocks' && req.method === 'DELETE') {
-      const { eventId, ids } = await body(req)
+      const { eventId, ids } = await body(req, bulkSeatBodyLimit)
       if (!Array.isArray(ids)) return fail(res, 400, 'Некорректные места.')
       const remove = db.prepare('DELETE FROM blocks WHERE event_id=? AND seat_id=?')
       transaction(() => { for (const id of ids) remove.run(eventId, id) })
@@ -901,36 +1225,66 @@ export const server = createServer(async (req, res) => {
     }
     if (path === '/api/admin/bookings/email' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка писем недоступна. Для помощи свяжитесь с организатором.')
-      const { eventId, reservationId } = await body(req)
+      const { eventId, reservationId } = await body(req, smallBodyLimit)
       const row = db.prepare('SELECT value FROM reservations WHERE event_id=? AND id=?').get(eventId, reservationId)
       const record = row && JSON.parse(row.value)
       const event = ticketEvent(eventId)
-      if (!record || !event || !record.email) return fail(res, 404, 'У этого оформления нет адреса почты или приглашения уже недоступны.')
+      const address = normalizeMailbox(record?.email)
+      if (!record || !event || !address) return fail(res, 404, 'У этого оформления нет адреса почты или приглашения уже недоступны.')
       if (record.emailVerified === false) return fail(res, 409, 'Зритель ещё не подтвердил адрес электронной почты.')
+      if (db.prepare('SELECT 1 FROM checkout_mail_jobs WHERE reservation_id=?').get(reservationId))
+        return fail(res, 409, 'Письмо уже отправляется. Обновите список через несколько минут.')
       let entries = []
       try {
         entries = issueInvitations(event, record)
-        await sendTicketMail(record.email, entries)
+        await sendTicketMail(address, entries)
         setMailStatus(eventId, reservationId, 'sent')
         return send(res, 200, { ok: true })
       } catch (error) {
         revokeInvitations(entries)
         setMailStatus(eventId, reservationId, 'failed')
-        console.error('Manual invitation email failed:', error)
+        logMailFailure('admin_invitation_delivery', error, correlationId)
         return fail(res, 503, 'Не удалось отправить письмо.')
       }
     }
     if (path === '/api/admin/bookings' && req.method === 'DELETE') {
-      const { eventId, reservationId } = await body(req)
+      const { eventId, reservationId } = await body(req, smallBodyLimit)
       db.prepare('DELETE FROM reservations WHERE event_id=? AND id=?').run(eventId, reservationId)
       db.prepare('DELETE FROM ticket_links WHERE event_id=? AND reservation_id=?').run(eventId, reservationId)
       return send(res, 200, { ok: true })
     }
     if (path === '/api/admin/import' && req.method === 'POST') {
-      const data = await body(req)
-      validateWorkspace(data.workspace)
-      if (!data.bookings || !data.blocks || typeof data.bookings !== 'object' || typeof data.blocks !== 'object') return fail(res, 400, 'Некорректная резервная копия.')
-      transaction(() => {
+      const data = await body(req, workspaceBodyLimit)
+      await validateWorkspace(data.workspace)
+      const dictionary = value => Boolean(value && typeof value === 'object' && !Array.isArray(value))
+      if (!dictionary(data.bookings) || !dictionary(data.blocks)) return fail(res, 400, 'Некорректный файл JSON.')
+      const preview = url.searchParams.get('preview') === '1'
+      const fileDigest = createHash('sha256').update(JSON.stringify([data.format, data.exportedAt, data.workspace, data.bookings, data.blocks])).digest('hex')
+      if (!authenticated(req)) return fail(res, 401, 'Войдите в кабинет организатора.')
+      const session = adminAuth.authenticated(req) ? adminAuth.token(req) : sessionToken(req)
+      const outcome = transaction(() => {
+        const now = Date.now()
+        if (db.prepare('SELECT 1 FROM reservations LIMIT 1').get() ||
+            db.prepare('SELECT 1 FROM seat_holds WHERE expires_at>? LIMIT 1').get(now)) return importConflict
+        validatePublishedLayouts(data.workspace)
+        const imported = validateBackupPlaces(data.workspace, data.bookings, data.blocks)
+        const current = readWorkspace()
+        const stateDigest = importStateFingerprint(current.revision)
+        if (preview) {
+          const expires = now + importPreviewTtl
+          const token = expires + '.' + importPreviewMac(session, expires, fileDigest, stateDigest)
+          return {
+            token,
+            before: {
+              events: current.workspace.events.length, venues: current.workspace.venues.length,
+              bookings: 0, seats: 0, blocks: db.prepare('SELECT count(*) AS count FROM blocks').get().count,
+            },
+            after: { events: data.workspace.events.length, venues: data.workspace.venues.length, ...imported },
+          }
+        }
+        if (!matchesImportPreview(data.previewToken, session, fileDigest, stateDigest, now)) return importPreviewRequired
+        db.prepare('DELETE FROM checkout_mail_jobs').run()
+        db.prepare('DELETE FROM cancellation_mail_jobs').run()
         db.prepare('DELETE FROM reservations').run()
         db.prepare('DELETE FROM blocks').run()
         db.prepare('DELETE FROM ticket_links').run()
@@ -940,14 +1294,57 @@ export const server = createServer(async (req, res) => {
         const blockInsert = db.prepare('INSERT INTO blocks (event_id,seat_id,value) VALUES (?,?,?)')
         for (const [eventId, records] of Object.entries(data.bookings)) for (const record of records) bookingInsert.run(record.id, eventId, JSON.stringify(record))
         for (const [eventId, records] of Object.entries(data.blocks)) for (const record of records) blockInsert.run(eventId, record.id, JSON.stringify(record))
-        const revision = readWorkspace().revision + 1
+        const revision = current.revision + 1
         db.prepare('UPDATE workspace SET revision=?, value=? WHERE id=1').run(revision, JSON.stringify(data.workspace))
+        return null
       })
-      return send(res, 200, adminState())
+      if (outcome?.code) return send(res, 409, outcome)
+      return send(res, 200, outcome || adminState())
     }
     return fail(res, 404, 'Не найдено.')
   } catch (error) {
-    console.error(error)
-    return fail(res, error.status || 500, error.status ? error.message : 'Сервис временно недоступен. Попробуйте позже.')
+    if (error instanceof AccountError && !res.headersSent && !res.destroyed)
+      return send(res, error.status, { error: error.message, state: error.state })
+    if (error instanceof PublicHttpError && !res.headersSent && !res.destroyed) {
+      if (error.status === 413) res.setHeader('Connection', 'close')
+      return fail(res, error.status, error.message)
+    }
+    if (((path === '/api/admin/workspace' && req.method === 'PUT') || path === '/api/admin/import') &&
+        error?.code === 'ERR_SQLITE_ERROR' && [5, 6].includes(error.errcode & 255) && !res.headersSent && !res.destroyed) {
+      return fail(res, 503, 'База данных занята. Попробуйте ещё раз.')
+    }
+    logRequestFailure(error, correlationId)
+    if (res.headersSent || res.destroyed) return res.destroy()
+    return fail(res, 500, 'Сервис временно недоступен. Попробуйте позже.')
   }
-}).listen(port, '0.0.0.0', () => console.log(`Kruzheva API listening on ${port}`))
+}).listen(port, '0.0.0.0', logStarted)
+
+const sessionSweep = setInterval(() => {
+  pruneSessions(Date.now())
+  try { organizerAccounts.prune() } catch (error) { logRequestFailure(error, randomUUID()) }
+}, 60_000)
+sessionSweep.unref()
+server.once('close', () => clearInterval(sessionSweep))
+if (proxyAddress.enabled) {
+  const refresh = () => { void proxyAddress.refresh() }
+  refresh()
+  const proxySweep = setInterval(refresh, 5000)
+  proxySweep.unref()
+  server.once('close', () => clearInterval(proxySweep))
+}
+
+
+if (mailEnabled) {
+  for (const processQueue of [processCheckoutMailQueue, processCancellationMailQueue]) {
+    let processing = false
+    const timer = setInterval(async () => {
+      if (processing) return
+      processing = true
+      try { await processQueue() }
+      catch (error) { logRequestFailure(error, randomUUID()) }
+      finally { processing = false }
+    }, 1000)
+    timer.unref()
+    server.once('close', () => clearInterval(timer))
+  }
+}

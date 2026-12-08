@@ -210,7 +210,7 @@ export async function invitationImage(ticket, event) {
   context.font = `17px ${bodyFont}`
   context.fillText('№ ' + ticket.id, 935, qrTop + size + 26, 300)
   context.font = `18px ${bodyFont}`
-  context.fillText('Покажите код на входе', 935, qrTop + size + 53, 300)
+  context.fillText('Покажите приглашение на входе', 935, qrTop + size + 53, 300)
   context.restore()
   context.globalCompositeOperation = 'destination-out'
   for (const y of [1, canvas.height - 1]) {

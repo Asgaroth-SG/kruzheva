@@ -5,23 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#171b35">
-  <script>try{const choice=localStorage.getItem('kruzheva-admin-theme');document.documentElement.dataset.adminTheme=choice|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.adminTheme='light'}</script>
+  <script src="./assets/admin-theme-init.js"></script>
   <title>Организатор — Кружева</title>
   <link rel="icon" type="image/svg+xml" href="./assets/ornament-DVyfcERz.svg">
-  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=event-schedule"></script>
+  <script type="module" crossorigin src="./assets/admin-flow-v3.js?v=organizer-accounts-2"></script>
   <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
   <link rel="modulepreload" crossorigin href="./assets/browser-BeMEBtOm.js">
   <link rel="modulepreload" crossorigin href="./assets/ui-CaFGTS1W.js">
-  <link rel="modulepreload" crossorigin href="./assets/demo-events-flow-v3.js">
+  <link rel="modulepreload" crossorigin href="./assets/demo-events-flow-v3.js?v=book-02">
   <link rel="modulepreload" crossorigin href="./assets/event-appearance-UDOGnf7O.js">
   <link rel="stylesheet" crossorigin href="./assets/admin-D96hCvfK.css">
   <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
   <link rel="stylesheet" crossorigin href="./assets/latin-400-CZaoA-K1.css">
   <link rel="stylesheet" href="./assets/venue-preview.css">
-  <link rel="stylesheet" href="./assets/admin-mobile-fixes.css">
-  <link rel="stylesheet" href="./assets/admin-login.css?v=4">
+  <link rel="stylesheet" href="./assets/admin-mobile-fixes.css?v=organizer-header-1">
+  <link rel="stylesheet" href="./assets/admin-login.css?v=6">
 <link rel="stylesheet" href="./assets/system-messages.css?v=1">
 <link rel="stylesheet" href="./assets/interface.css?v=event-schedule">
+  <link rel="stylesheet" href="/assets/organizer-accounts.css?v=3">
 </head>
 <body class="admin auth-pending">
   <div id="admin-loading" role="status" aria-label="Загрузка кабинета">
@@ -30,7 +31,7 @@
   <a class="skip-link" href="#admin-main">К содержанию</a>
   <header class="admin-header"><div class="admin-shell admin-top">
     <a class="admin-brand" href="./admin.html"><img src="./assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева"><span>Кабинет организатора</span></a>
-    <div class="admin-header-actions"><button type="button" class="button button-header theme-toggle" id="admin-theme-toggle" aria-label="Включить тёмную тему" title="Включить тёмную тему" aria-pressed="false"><svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5 8.5 8.5 0 1 0 20.5 14.4Z"/></svg><svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button><a class="button button-header" href="./" target="_blank" rel="noopener noreferrer">На сайт</a><button type="button" class="button button-header admin-logout-icon" id="admin-logout" aria-label="Выйти из кабинета" title="Выйти из кабинета" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4M8 12h10"/></svg></button></div>
+    <div class="admin-header-actions"><button type="button" class="button button-header theme-toggle" id="admin-theme-toggle" aria-label="Включить тёмную тему" title="Включить тёмную тему" aria-pressed="false"><svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5 8.5 8.5 0 1 0 20.5 14.4Z"/></svg><svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button><a class="button button-header admin-header-link" href="./" target="_blank" rel="noopener noreferrer" aria-label="На сайт" title="На сайт"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h6v6m0-6-9 9"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg><span>На сайт</span></a><a class="button button-header admin-header-link" href="/admin/account" id="admin-account-link" aria-label="Учётная запись" title="Учётная запись" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg><span>Учётная запись</span></a><button type="button" class="button button-header admin-logout-icon" id="admin-logout" aria-label="Выйти из кабинета" title="Выйти из кабинета" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4M8 12h10"/></svg></button></div>
   </div></header>
   <main class="admin-shell admin-main" id="admin-main">
     <div class="admin-intro">
@@ -44,7 +45,7 @@
       <button type="button" data-panel="reservations" aria-pressed="false">Приглашения</button>
     </nav>
     <p class="demo-note">Демо. События, изображения и данные приглашений хранятся в этом браузере. Для проверки формы используйте вымышленные данные.</p>
-    <div class="backup-actions"><button type="button" class="button button-quiet" id="export-backup">Скачать резервную копию</button><label class="button button-quiet backup-import">Загрузить резервную копию<input id="import-backup" type="file" accept="application/json,.json"></label></div>
+    <div class="backup-actions"><button type="button" class="button button-quiet" id="export-backup">Экспорт JSON</button><label class="button button-quiet backup-import">Импорт JSON<input id="import-backup" type="file" accept="application/json,.json"></label></div>
     <div id="admin-status" class="admin-status system-message" data-system-kind="info" role="status">
       <span class="system-message-icon" aria-hidden="true">i</span>
       <span class="system-message-content"><strong class="system-message-title">Загружаем кабинет</strong><span class="system-message-description">Подождите немного.</span></span>
@@ -182,6 +183,7 @@
         <button type="button" class="button button-quiet" id="venue-preview-toggle" aria-pressed="false">Показать весь зал</button>
         <div id="venue-live-preview" class="layout-preview" role="img" aria-label="Расположение кресел и проходов"></div>
         <p id="venue-preview-note" class="venue-preview-note" aria-live="polite"></p>
+        <p class="venue-preview-note">Здесь только схема зала. Занятость по концертам смотрите в разделе «Приглашения».</p>
         <a id="venue-preview-link" class="button button-quiet" href="./hall.html" target="_blank" rel="noopener">Открыть сохранённую схему</a>
       </aside>
     </section>
@@ -190,6 +192,17 @@
       <div class="editor-heading"><div><h2>Управление приглашениями</h2><p id="reservations-summary"></p></div>
         <label class="field">Событие<select id="reservation-event"></select></label></div>
       <div class="reservation-toolbar"><label class="field">Поиск по имени, почте, коду или месту<input id="reservation-search" type="search" placeholder="Имя, почта, код или место"></label><label class="field">Сектор<select id="reservation-sector"><option value="">Все секторы</option></select></label><button type="button" class="button button-primary" id="export-reservations">Экспорт приглашений</button></div>
+      <section id="entry-list-actions" class="entry-list-card" aria-labelledby="entry-list-title" hidden>
+        <div class="entry-list-copy">
+          <h3 id="entry-list-title">Список для входа</h3>
+          <p id="entry-list-help">Только номера приглашений и места.</p>
+        </div>
+        <div class="entry-list-buttons">
+          <a class="button button-primary" id="print-entry-list" target="_blank" rel="noopener" aria-describedby="entry-list-help" hidden><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M6 14h12v7H6zM18 12h.01"/></svg>Открыть для печати</a>
+          <button type="button" class="button button-quiet" id="download-entry-list" aria-describedby="entry-list-help"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Скачать таблицу</button>
+        </div>
+      </section>
+      <p id="entry-list-status" role="status" hidden></p>
       <details class="manual-booking"><summary>Выдать приглашение вручную</summary><form id="manual-booking-form"><label class="field">ФИО<input name="guest" maxlength="90" required placeholder="ФИО"></label><label class="field">Сектор<select name="section" required></select></label><label class="field">Ряд<select name="row" required></select></label><label class="field">Свободное место<select name="seat" required></select></label><button type="submit" class="button button-primary">Выдать приглашение</button></form><p id="manual-booking-status" role="status" hidden></p><p id="manual-booking-error" class="field-error" role="alert"></p><p class="demo-note">При ручной выдаче за гостем закрепляется одно место. Приглашение с QR-кодом можно оформить на странице зрителя.</p></details>
       <details class="seat-blocking">
         <summary>Управление доступностью мест <span id="blocked-count">0</span></summary>
@@ -203,7 +216,7 @@
           <button type="button" class="button button-quiet" id="block-sector-remove" disabled>Открыть места в секторе</button>
         </div>
         <p class="block-help" id="block-sector-summary">Выберите сектор, чтобы управлять всеми его местами.</p>
-        <p class="block-help">Для отдельных мест выберите ряд. Зажмите левую кнопку мыши и проведите по местам. Красные места недоступны, серые заняты оформленными приглашениями.</p>
+        <p class="block-help">Для отдельных мест выберите ряд. Выделяйте места нажатием или клавишей пробела. Мышью можно провести по нескольким местам, удерживая левую кнопку. Красные места недоступны, серые заняты оформленными приглашениями.</p>
         <div class="block-toolbar"><button type="button" class="button button-quiet" id="block-select-row">Выбрать свободный ряд</button><button type="button" class="button button-quiet" id="block-clear">Снять выделение</button></div>
         <div id="block-seats" class="block-seats" role="group" aria-label="Места выбранного ряда"></div>
         <div class="block-actions"><button type="button" class="button button-primary" id="block-add" disabled>Закрыть места</button><button type="button" class="button button-quiet" id="block-remove" disabled>Открыть места</button></div>
@@ -242,6 +255,15 @@
       <div id="publish-summary"></div>
       <form method="dialog"><button class="button button-quiet" value="back">Вернуться к настройкам</button><button class="button button-primary" value="publish">Опубликовать по ссылке</button></form>
     </dialog>
+    <dialog id="revision-conflict-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="revision-conflict-title" aria-describedby="revision-conflict-copy">
+      <h2 id="revision-conflict-title">В другой вкладке уже сохранили изменения</h2>
+      <p id="revision-conflict-copy">В этой вкладке ваш черновик не потерян, но на сервер не записан. Скопируйте нужный текст перед обновлением страницы. Фото, шрифт и настройки оформления перенесите отдельно.</p>
+      <label class="field">Текст вашего черновика<textarea id="revision-conflict-text" rows="6" readonly></textarea></label>
+      <form method="dialog">
+        <button class="button button-quiet" id="revision-conflict-select" type="button">Выделить текст</button>
+        <button class="button button-primary" value="back" autofocus>Вернуться к черновику</button>
+      </form>
+    </dialog>
     <dialog id="delete-venue-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="delete-venue-title">
       <span class="system-message-icon" aria-hidden="true">!</span>
       <h2 id="delete-venue-title">Удалить площадку?</h2>
@@ -261,24 +283,38 @@
   <dialog id="admin-login" aria-labelledby="admin-login-title">
     <div class="admin-login-card">
       <img class="admin-login-logo" src="./assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева">
-      <p class="admin-login-kicker">Управление концертами</p>
-      <h1 id="admin-login-title">Вход для организатора</h1>
+      <h1 id="admin-login-title">Кабинет организатора</h1>
       <p class="admin-login-intro">Введите пароль, чтобы открыть события, схемы залов и приглашения.</p>
       <form id="admin-login-form">
+        <label id="admin-email-field" class="field" hidden>Электронная почта<input id="admin-email" name="email" type="email" placeholder="Введите электронную почту" autocomplete="username" maxlength="254"></label>
+        <label id="admin-legacy-field" hidden><input id="admin-legacy-login" type="checkbox"> Войти общим паролем</label>
         <label class="field" for="admin-password">Пароль</label>
-        <div class="admin-password-control"><input id="admin-password" name="password" type="password" autocomplete="current-password" required><button type="button" id="admin-password-toggle" aria-label="Показать пароль" aria-pressed="false" aria-controls="admin-password" title="Показать пароль"><svg class="password-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="password-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A11 11 0 0 1 12 6c6.3 0 10 6 10 6a17 17 0 0 1-3.1 3.4M6.3 6.9C3.6 8.7 2 12 2 12s3.7 6 10 6c1.7 0 3.3-.4 4.7-1.1"/><path d="M10 10a3 3 0 0 0 4 4"/></svg></button></div>
+        <div class="admin-password-control"><input id="admin-password" name="password" type="password" placeholder="Введите пароль" autocomplete="current-password" required><button type="button" id="admin-password-toggle" aria-label="Показать пароль" aria-pressed="false" aria-controls="admin-password" title="Показать пароль"><svg class="password-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="password-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A11 11 0 0 1 12 6c6.3 0 10 6 10 6a17 17 0 0 1-3.1 3.4M6.3 6.9C3.6 8.7 2 12 2 12s3.7 6 10 6c1.7 0 3.3-.4 4.7-1.1"/><path d="M10 10a3 3 0 0 0 4 4"/></svg></button></div>
+        <p id="admin-forgot-link" hidden><a href="/admin/forgot">Забыли пароль?</a></p>
         <p id="admin-login-error" role="alert"></p>
-        <button class="button button-primary" type="submit">Открыть кабинет</button>
+        <button class="button button-primary" type="submit">Войти</button>
       </form>
     </div>
   </dialog>
-  <dialog id="import-backup-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="import-backup-title" aria-describedby="import-backup-copy">
+  <dialog id="import-backup-dialog" class="cancel-dialog system-dialog" data-system-kind="warning" aria-labelledby="import-backup-title" aria-describedby="import-backup-copy import-backup-links">
     <span class="system-message-icon" aria-hidden="true">!</span>
-    <h2 id="import-backup-title">Загрузить резервную копию?</h2>
-    <p id="import-backup-copy">События, площадки и данные приглашений из файла заменят текущие.</p>
-    <form method="dialog"><button class="button button-quiet" value="back" autofocus>Назад</button><button class="button button-primary" value="import">Загрузить копию</button></form>
+    <h2 id="import-backup-title">Импортировать данные из JSON?</h2>
+    <p id="import-backup-copy">Импорт заменит текущие события, площадки, брони и блокировки мест данными из файла. Если есть действующие приглашения или удержания мест, импорт будет отклонён.</p>
+    <p id="import-backup-date"></p>
+    <table aria-label="Что заменит импорт">
+      <thead><tr><th scope="col">Данные</th><th scope="col">Сейчас</th><th scope="col">После импорта</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">События</th><td id="import-before-events"></td><td id="import-after-events"></td></tr>
+        <tr><th scope="row">Площадки</th><td id="import-before-venues"></td><td id="import-after-venues"></td></tr>
+        <tr><th scope="row">Брони</th><td id="import-before-bookings"></td><td id="import-after-bookings"></td></tr>
+        <tr><th scope="row">Места в бронях</th><td id="import-before-seats"></td><td id="import-after-seats"></td></tr>
+        <tr><th scope="row">Закрытые места</th><td id="import-before-blocks"></td><td id="import-after-blocks"></td></tr>
+      </tbody>
+    </table>
+    <p id="import-backup-links">Ранее отправленные ссылки на приглашения и отмену не восстанавливаются из JSON. Для полного восстановления используйте архив базы SQLite.</p>
+    <form method="dialog"><button class="button button-quiet" value="back" autofocus>Назад</button><button class="button button-primary" value="import">Импортировать JSON</button></form>
   </dialog>
   <template id="admin-load-error-message"><span class="system-message-icon" aria-hidden="true">×</span><span class="system-message-content"><strong class="system-message-title">Не удалось загрузить кабинет</strong><span class="system-message-description">Обновите страницу или войдите в кабинет снова.</span></span></template>
-  <script>setTimeout(() => { if (!window.kruzhevaAdminReady) { const status = document.querySelector('#admin-status'); if (status.dataset.systemKind !== 'info') return; status.replaceChildren(document.querySelector('#admin-load-error-message').content.cloneNode(true)); status.dataset.systemKind = 'error'; } }, 6000)</script>
+  <script src="./assets/admin-load-status.js"></script>
 </body>
 </html>

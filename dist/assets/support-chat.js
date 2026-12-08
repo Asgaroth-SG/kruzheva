@@ -204,10 +204,18 @@ function configureOpen() {
 }
 mobile.addEventListener('change', () => { showScreen(panel.dataset.screen || 'questions'); if (!panel.hidden) configureOpen() })
 panel.addEventListener('cancel', event => { event.preventDefault(); setOpen(false) })
+function withCurrentEvent(href) {
+  const destination = new URL(href, location.href)
+  const eventId = new URLSearchParams(location.search).get('event')
+  if (eventId) destination.searchParams.set('event', eventId)
+  return destination.href
+}
+
 function setOpen(open, restoreFocus = true) {
   toggle.setAttribute('aria-expanded', String(open))
   toggle.setAttribute('aria-label', open ? 'Закрыть помощь' : 'Открыть помощь')
   if (open) {
+    fallback.querySelector('a').href = withCurrentEvent('./contacts.html')
     panel.hidden = false
     configureOpen()
     checkAvailability()
@@ -303,16 +311,13 @@ root.querySelectorAll('[data-topic]').forEach(button => button.addEventListener(
   copy.textContent = body
   const links = document.createElement('div')
   links.className = 'support-chat-actions'
-  const eventId = new URLSearchParams(location.search).get('event')
   for (const [label, action] of actions) {
     const link = document.createElement('a')
     link.textContent = label
     const href = action === 'contacts' ? './contacts.html'
       : action === 'hall' ? './hall.html'
         : `./hall.html#${action}`
-    const destination = new URL(href, location.href)
-    if (eventId && destination.pathname.endsWith('/hall.html')) destination.searchParams.set('event', eventId)
-    link.href = destination.href
+    link.href = withCurrentEvent(href)
     if (onHall && (action === 'my-tickets' || action === 'recover-ticket')) {
     link.addEventListener('click', event => {
         setOpen(false, false)

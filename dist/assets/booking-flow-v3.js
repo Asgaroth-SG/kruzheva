@@ -1,10 +1,8 @@
 import { showFormValidation, systemCopy, systemMessage, systemMessageFromText } from "./system-messages.js?v=1";
-import { seatLocation } from "./invitation-design.js?v=ticket-png";
 import { openLocalInvitation } from "./invitation-navigation.js?v=manage-booking";
-import { invitationSeatLabel, seatInvitations } from "./seat-invitation.js";
-import { seatLabel } from "./seat-label.js";
-import { setupInvitationEmail } from "./invitation-email.js?v=recovery-code";
-import { buildInvitationPdf } from "./invitation-pdf.js?v=2";
+import { invitationSeatLabel, seatInvitations } from "./seat-invitation.js?v=stable-seat-number";
+import { seatLabel, seatLocation } from "./seat-label.js";
+import { setupInvitationEmail } from "./invitation-email.js?v=mail-01";
 import { watchEventStatus } from "./event-status.js";
 import { I as findPublishedEvent, j as refreshServerSeats } from "./demo-events-flow-v3.js";
 
@@ -46,7 +44,7 @@ document.querySelector("#guest-phone").addEventListener("input", event => {
   }
   field.setSelectionRange(caret, caret);
 });
-import{$ as o,i as E,m as gt}from"./ui-CaFGTS1W.js";import{currentEvent as a,venuePreview as $,applyHallStatus,hallEventTiming}from"./demo-hall-flow-v3.js?v=event-loading";import{h as Pt,z as jt,a as A,t as et,N as ut,j as Y,O as Rt,D as Ot,s as qt,o as vt,q as Jt}from"./demo-events-flow-v3.js";const T=a?.venue.sections??$?.sections??[{key:"P",name:"Партер",rows:10,width:16,aisle:!0},{key:"A",name:"Амфитеатр",rows:4,width:18,aisle:!0}],nt=o("#map-scroll"),R=o("#seat-plan"),w=o("#seat-tip"),It=o("#seat-list"),P=o("#checkout"),Vt=o("#cart"),k=o("#booking-dialog"),ot=o("#guest-form"),st=o("#booking-form-view"),yt=o("#ticket-view"),X=o("#toast"),it=a?Pt(a.id):"kruzheva-demo-occupied-v1",Dt=a?jt(a.id):"",l=new Map,L=new Map,S=new Set,K=new Set,at=T.some(t=>t.rowLayout?.length),bt=at?10:15;let z;const wt=matchMedia("(max-width: 760px)");let j="auto",v,ft,xt=0;const mt="kruzheva-demo-ticket-attempts",rt="kruzheva-my-tickets-v1-"+(a?.id||"demo"),ct=o("#saved-tickets-dialog"),ht=o("#saved-tickets-list"),_=o("#recover-ticket-form"),lt=o("#open-saved-tickets");let x=[];try{const t=JSON.parse(localStorage.getItem(rt)||"[]");Array.isArray(t)&&(x=t.filter(e=>e&&typeof e.id=="string"&&typeof e.guest=="string"&&Array.isArray(e.places)).slice(0,20))}catch{}lt.disabled=!1;o("#ticket-recovery-section").hidden=!A();_.querySelector('[type="submit"]').disabled=!et();A()&&!et()&&systemMessage(o("#recover-ticket-status"),"info","Отправка писем недоступна","Свяжитесь с организатором, чтобы получить приглашения.");function d(t,e,n){const s=document.createElement(t);return e&&(s.className=e),n&&(s.textContent=n),s}const y = seatLabel;
+import{$ as o,i as E,m as gt}from"./ui-CaFGTS1W.js";import{currentEvent as a,venuePreview as $,applyHallStatus,hallEventTiming}from"./demo-hall-flow-v3.js?v=perf-snapshot";import{h as Pt,z as jt,a as A,t as et,N as ut,j as Y,O as Rt,D as Ot,s as qt,o as vt,q as Jt}from"./demo-events-flow-v3.js";const T=a?.venue.sections??$?.sections??[{key:"P",name:"Партер",rows:10,width:16,aisle:!0},{key:"A",name:"Амфитеатр",rows:4,width:18,aisle:!0}],nt=o("#map-scroll"),R=o("#seat-plan"),w=o("#seat-tip"),It=o("#seat-list"),P=o("#checkout"),Vt=o("#cart"),k=o("#booking-dialog"),ot=o("#guest-form"),st=o("#booking-form-view"),yt=o("#ticket-view"),X=o("#toast"),it=a?Pt(a.id):"kruzheva-demo-occupied-v1",Dt=a?jt(a.id):"",l=new Map,L=new Map,S=new Set,K=new Set,at=T.some(t=>t.rowLayout?.length),bt=at?10:15;let z;const wt=matchMedia("(max-width: 760px)");let j="auto",v,ft,xt=0;const mt="kruzheva-demo-ticket-attempts",rt="kruzheva-my-tickets-v1-"+(a?.id||"demo"),ct=o("#saved-tickets-dialog"),ht=o("#saved-tickets-list"),_=o("#recover-ticket-form"),lt=o("#open-saved-tickets");let x=[];try{const t=JSON.parse(localStorage.getItem(rt)||"[]");Array.isArray(t)&&(x=t.filter(e=>e&&typeof e.id=="string"&&typeof e.guest=="string"&&Array.isArray(e.places)).slice(0,20))}catch{}lt.disabled=!1;o("#ticket-recovery-section").hidden=!A();_.querySelector('[type="submit"]').disabled=!et();A()&&!et()&&systemMessage(o("#recover-ticket-status"),"info","Отправка писем недоступна","Свяжитесь с организатором, чтобы получить приглашения.");function d(t,e,n){const s=document.createElement(t);return e&&(s.className=e),n&&(s.textContent=n),s}const y = seatLabel;
 let bookingInProgress = false;
 const invitationEmail = setupInvitationEmail(a?.id || "demo");
 const temporarilyHeld = new Set();
@@ -59,6 +57,7 @@ let stopWatchingHallEvent;
 const checkoutKey = "kruzheva-checkout:" + a?.id;
 let checkoutAccess;
 let checkoutSeats = new Set();
+let mailStatusVersion = 0;
 
 const bookingClosedNotice = o("#booking-closed");
 const closedTicketsButton = o("#booking-closed-tickets");
@@ -113,9 +112,10 @@ function clearCheckout() {
 }
 
 function finishCheckout(data) {
+  const access = checkoutAccess;
   clearCheckout();
   if (data.result === "saved") {
-    const ticket = { ...data.ticket, emailSent: data.emailSent };
+    const ticket = { ...data.ticket, emailSent: data.emailSent, mailDelivery: data.mailDelivery };
     Wt(ticket);
     for (const place of ticket.places) {
       S.add(place.id);
@@ -123,6 +123,7 @@ function finishCheckout(data) {
       else if (L.has(place.id)) O(L.get(place.id));
     }
     Et(ticket);
+    if (access && data.mailDelivery === "pending") watchCheckoutMail(access, mailStatusVersion);
   } else {
     if (data.result === "closed" && !bookingClosed) renderHallStatus("booking-closed");
     invitationEmail.reset();
@@ -131,6 +132,36 @@ function finishCheckout(data) {
     if (!bookingClosed && !expiredDialog.open) expiredDialog.showModal();
   }
   Y(a.id).catch(() => {});
+}
+
+function renderCheckoutMail(status, delivery, sent) {
+  if (delivery === "pending") {
+    systemMessage(status, "info", "Отправляем письмо с приглашениями", "Приглашения уже доступны здесь. Если почтовый сервер не примет письмо, мы попробуем ещё раз.");
+  } else if (delivery === "accepted" || sent === true) {
+    systemMessage(status, "success", "Почтовый сервер принял письмо", "Проверьте входящие и папку «Спам». Приглашения также доступны в разделе «Мои приглашения» на этом устройстве.");
+  } else if (delivery === "failed" || (sent === false && A())) {
+    systemMessage(status, "warning", "Не удалось подтвердить отправку письма", "Приглашения доступны здесь. Чтобы запросить их повторно, в разделе «Мои приглашения» выберите «Найти приглашения по почте».");
+  } else {
+    systemMessage(status, "info", "Приглашения на этом устройстве", "Чтобы открыть их позже, перейдите в раздел «Мои приглашения».");
+  }
+}
+
+function watchCheckoutMail(access, version) {
+  const active = () => k.open && k.getAttribute("aria-labelledby") === "ticket-heading" && version === mailStatusVersion;
+  const poll = async () => {
+    if (!active()) return;
+    try {
+      const data = await checkoutAction(access, "status");
+      if (!active()) return;
+      if (data.result === "saved" && data.mailDelivery !== "pending") {
+        renderCheckoutMail(o("#ticket-mail-status"), data.mailDelivery, data.emailSent);
+        return;
+      }
+      if (data.result !== "saved") return;
+    } catch { /* Leave invitations available; a temporary connection error does not cancel them. */ }
+    if (active()) setTimeout(poll, 5000);
+  };
+  setTimeout(poll, 3000);
 }
 
 function showCheckout(data, access) {
@@ -152,7 +183,10 @@ function kt(){if(!$)try{if(a){const e=vt(a.id);S.clear(),K.clear(),temporarilyHe
   if (seat.held) {
     if (!checkoutSeats.has(seat.id)) temporarilyHeld.add(seat.id);
   } else K.add(seat.id);
-}return}const t=JSON.parse(localStorage.getItem(it)||"[]");if(Array.isArray(t))for(const e of t)L.has(e)&&S.add(e)}catch{}}function Gt(){let t=927814;const e=[];for(const s of T){const i=d("div","sector");i.dataset.sector=s.key;const c=d("h4","",s.name);i.append(c);const u=s.rowLayout,m=u||Array.from({length:s.rows},(p,h)=>({label:h+1,groups:[s.width]})),f=qt(m);for(const p of m){const h=d("div",u?"seat-row seat-row-detailed":"seat-row"),g=()=>{const J=d("span","row-number",String(p.label));return J.setAttribute("aria-hidden","true"),J};h.append(g());let r=0;const B=p.groups.length>1?f:p.groups;for(const[J,Mt]of B.entries()){const Z=u?d("div","seat-band"):h;u&&(Z.style.setProperty("--band-width",String(Mt)),h.append(Z));for(let dt=0;dt<(p.groups[J]||0);dt++){r++;const N=s.key+"-"+p.label+"-"+r,M=d("button","seat");M.type="button",M.textContent=String(r),M.dataset.seat=N,!u&&s.aisle&&r===Math.ceil(s.width/2)+1&&(M.dataset.aisle="");const zt={id:N,section:s.name,row:p.label,number:r,button:M};L.set(N,zt),t=Math.imul(t,1664525)+1013904223>>>0,e.push([N,t]),Z.append(M)}}h.append(g()),i.append(h)}o("#sections").append(i)}const n=new Set(a||$?[]:e.sort((s,i)=>s[1]-i[1]).slice(0,86).map(([s])=>s));kt();for(const s of L.values())s.initiallyOccupied=n.has(s.id),O(s)}function O(t){const e=t.initiallyOccupied||S.has(t.id),n=!e&&K.has(t.id),held=!e&&!n&&temporarilyHeld.has(t.id);t.button.disabled=e||n||held,t.button.classList.toggle("occupied",e),t.button.classList.toggle("blocked",n),t.button.classList.toggle("seat-on-hold",held),t.button.classList.toggle("chosen",l.has(t.id)),t.button.setAttribute("aria-label",y(t)+(e?" · занято":n?" · недоступно":held?" · временно занято":"")),e||n||held?t.button.removeAttribute("aria-pressed"):t.button.setAttribute("aria-pressed",String(l.has(t.id)))}function Ht(t,kind="warning"){clearTimeout(ft),systemMessageFromText(X,kind,t),X.classList.add("visible"),ft=setTimeout(()=>X.classList.remove("visible"),2800)}function comparePlaces(first, second) {
+}return}const t=JSON.parse(localStorage.getItem(it)||"[]");if(Array.isArray(t))for(const e of t)L.has(e)&&S.add(e)}catch{}}function Gt(){let t=927814;const e=[];for(const s of T){const i=d("div","sector");i.dataset.sector=s.key;const c=d("h4","",s.name);i.append(c);const u=s.rowLayout,m=u||Array.from({length:s.rows},(p,h)=>({label:h+1,groups:[s.width]})),f=qt(m);for(const p of m){const h=d("div",u?"seat-row seat-row-detailed":"seat-row"),g=()=>{const J=d("span","row-number",String(p.label));return J.setAttribute("aria-hidden","true"),J};h.append(g());let r=0;const B=p.groups.length>1?f:p.groups;for(const[J,Mt]of B.entries()){const Z=u?d("div","seat-band"):h;u&&(Z.style.setProperty("--band-width",String(Mt)),h.append(Z));for(let dt=0;dt<(p.groups[J]||0);dt++){r++;const N=s.key+"-"+p.label+"-"+r,M=d("button","seat");M.type="button",M.tabIndex=-1,M.textContent=String(r),M.dataset.seat=N,!u&&s.aisle&&r===Math.ceil(s.width/2)+1&&(M.dataset.aisle="");const zt={id:N,section:s.name,row:p.label,number:r,button:M};L.set(N,zt),t=Math.imul(t,1664525)+1013904223>>>0,e.push([N,t]),Z.append(M)}}h.append(g()),i.append(h)}o("#sections").append(i)}const n=new Set(a||$?[]:e.sort((s,i)=>s[1]-i[1]).slice(0,86).map(([s])=>s));kt();for(const s of L.values())s.initiallyOccupied=n.has(s.id),O(s)}function O(t){const e=t.initiallyOccupied||S.has(t.id),n=!e&&K.has(t.id),held=!e&&!n&&temporarilyHeld.has(t.id);const chosen=l.has(t.id),state=(e?1:0)|(n?2:0)|(held?4:0)|(chosen?8:0);
+  if(t.renderedState===state)return;
+  t.renderedState=state;
+  t.button.disabled=e||n||held,t.button.classList.toggle("occupied",e),t.button.classList.toggle("blocked",n),t.button.classList.toggle("seat-on-hold",held),t.button.classList.toggle("chosen",l.has(t.id)),t.button.setAttribute("aria-label",y(t)+(e?" · занято":n?" · недоступно":held?" · временно занято":"")),e||n||held?t.button.removeAttribute("aria-pressed"):t.button.setAttribute("aria-pressed",String(l.has(t.id)))}function Ht(t,kind="warning"){clearTimeout(ft),systemMessageFromText(X,kind,t),X.classList.add("visible"),ft=setTimeout(()=>X.classList.remove("visible"),2800)}function comparePlaces(first, second) {
   const rank = place => { const index = T.findIndex(section => section.name === place.section); return index < 0 ? T.length : index; };
   const natural = (a, b) => { const x = Number(a), y = Number(b); return Number.isFinite(x) && Number.isFinite(y) ? x - y : String(a).localeCompare(String(b), 'ru', { numeric: true }); };
   return rank(first) - rank(second) || natural(first.section, second.section) || natural(first.row, second.row) || natural(first.number, second.number);
@@ -178,19 +212,86 @@ function updateBookingSummary() {
 }
 function F() {
   o("#empty-cart").hidden = l.size > 0;
-  o("#cart-count").textContent = "Выбрано " + l.size + " из 4 мест";
+  const count = o("#cart-count");
+  const countText = "Выбрано " + l.size + " из 4 мест";
+  if (count.textContent !== countText) count.textContent = countText;
   P.disabled = bookingClosed || bookingUnavailable || l.size === 0 || bookingInProgress;
   if (bookingUnavailable) P.textContent = "Оформление недоступно";
   else P.textContent = l.size > 1 ? "Получить приглашения" : "Получить приглашение";
   Vt.classList.toggle("mobile-cart", wt.matches && l.size > 0);
   if (k.open && !st.hidden) updateBookingSummary();
 }
-wt.addEventListener("change",F);function Ut(t){l.set(t.id,t);const e=d("li","cart-item"),n=d("button","icon-button");n.type="button",n.innerHTML=E("close"),n.setAttribute("aria-label","Убрать "+y(t)),n.addEventListener("click",()=>{Q(t),t.button.focus({preventScroll:!0})}),e.append(d("span","",y(t)),n),t.cartItem=e,It.append(e),[...l.values()].sort(comparePlaces).forEach(seat=>It.append(seat.cartItem)),O(t),F()}function Q(t){l.delete(t.id);const e=t.cartItem;e.querySelector("button").disabled=!0,e.setAttribute("aria-hidden","true"),gt.matches?e.remove():e.animate([{maxHeight:e.offsetHeight+"px",opacity:1},{maxHeight:"0px",opacity:0,paddingBlock:"0px",marginTop:"-7px",transform:"translateX(8px)"}],{duration:210,easing:"ease-in",fill:"forwards"}).finished.then(()=>e.remove()).catch(()=>e.remove()),O(t),F()}function Lt(t){if(t.disabled)return;const e=L.get(t.dataset.seat);w.textContent=y(e),w.hidden=!1;const n=t.getBoundingClientRect(),s=Math.max(7,Math.min(innerWidth-w.offsetWidth-7,n.left+(n.width-w.offsetWidth)/2));w.style.left=s+"px",w.style.top=(n.top>42?n.top-w.offsetHeight-7:n.bottom+7)+"px"}
+wt.addEventListener("change",F);function Ut(t){l.set(t.id,t);const e=d("li","cart-item"),n=d("button","icon-button");n.type="button",n.innerHTML=E("close"),n.setAttribute("aria-label","Убрать "+y(t)),n.addEventListener("click",()=>{Q(t),t.button.focus({preventScroll:!0})}),e.append(d("span","",y(t)),n),t.cartItem=e,It.append(e),[...l.values()].sort(comparePlaces).forEach(seat=>It.append(seat.cartItem)),O(t),F()}function Q(t, render=true){l.delete(t.id);const e=t.cartItem;e.querySelector("button").disabled=!0,e.setAttribute("aria-hidden","true"),gt.matches?e.remove():e.animate([{maxHeight:e.offsetHeight+"px",opacity:1},{maxHeight:"0px",opacity:0,paddingBlock:"0px",marginTop:"-7px",transform:"translateX(8px)"}],{duration:210,easing:"ease-in",fill:"forwards"}).finished.then(()=>e.remove()).catch(()=>e.remove()),O(t),render&&F()}function Lt(t){if(t.disabled)return;const e=L.get(t.dataset.seat);w.textContent=y(e),w.hidden=!1;const n=t.getBoundingClientRect(),s=Math.max(7,Math.min(innerWidth-w.offsetWidth-7,n.left+(n.width-w.offsetWidth)/2));w.style.left=s+"px",w.style.top=(n.top>42?n.top-w.offsetHeight-7:n.bottom+7)+"px"}
 const sectorFilter = o("#sector-filter");
 const overviewButton = o("#hall-overview");
 let lastSector = T[0];
 let sectorButtons = [];
 let seatMapMounted = false;
+let tabSeat = null;
+const availableSeat = button => !button.disabled && !button.closest(".sector")?.hidden;
+function setTabSeat(button) {
+  if (tabSeat && tabSeat !== button) tabSeat.tabIndex = -1;
+  tabSeat = button;
+  if (tabSeat) tabSeat.tabIndex = 0;
+}
+function rowSeats(row) {
+  return row ? [...row.querySelectorAll("button.seat")].filter(availableSeat) : [];
+}
+function nearestSeat(choices, reference) {
+  const number = Number(reference.textContent);
+  return choices.reduce((best, item) =>
+    Math.abs(Number(item.textContent) - number) < Math.abs(Number(best.textContent) - number) ? item : best);
+}
+function refreshSeatTabStop(previousFocus) {
+  if (!tabSeat || !availableSeat(tabSeat)) {
+    const local = rowSeats(tabSeat?.closest(".seat-row"));
+    const first = () => {
+      for (const seat of L.values()) if (availableSeat(seat.button)) return seat.button;
+      return null;
+    };
+    setTabSeat(local.length ? nearestSeat(local, tabSeat) : first());
+  }
+  if (previousFocus && !availableSeat(previousFocus)) {
+    (tabSeat || o("#hall-title")).focus({ preventScroll: true });
+  }
+}
+function seatFocus() {
+  const active = document.activeElement;
+  return active?.matches("button.seat") && R.contains(active) ? active : null;
+}
+R.addEventListener("focusin", () => {
+  const button = seatFocus();
+  if (button && availableSeat(button)) setTabSeat(button);
+});
+R.addEventListener("keydown", event => {
+  const current = seatFocus();
+  if (!current || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const row = current.closest(".seat-row");
+  const seats = rowSeats(row);
+  const position = seats.indexOf(current);
+  let next;
+  switch (event.key) {
+    case "ArrowLeft": next = seats[position - 1]; break;
+    case "ArrowRight": next = seats[position + 1]; break;
+    case "Home": next = seats[0]; break;
+    case "End": next = seats.at(-1); break;
+    case "ArrowUp":
+    case "ArrowDown": {
+      const rows = [...R.querySelectorAll(".sector:not([hidden]) .seat-row")];
+      const step = event.key === "ArrowUp" ? -1 : 1;
+      for (let index = rows.indexOf(row) + step; index >= 0 && index < rows.length; index += step) {
+        const choices = rowSeats(rows[index]);
+        if (!choices.length) continue;
+        next = nearestSeat(choices, current);
+        break;
+      }
+      break;
+    }
+    default: return;
+  }
+  event.preventDefault();
+  next?.focus();
+});
 let pinchScale = null, pinch = null, suppressMapClickUntil = 0;
 function mountSeatMap() {
   if (seatMapMounted) return;
@@ -208,6 +309,7 @@ function mountSeatMap() {
   new ResizeObserver(q).observe(nt);
 }
 function selectSector(section) {
+  const previousFocus = seatFocus();
   z = section;
   if (section) lastSector = section;
   j = "auto";
@@ -221,10 +323,11 @@ function selectSector(section) {
   });
   nt.scrollLeft = nt.scrollTop = 0;
   q();
+  refreshSeatTabStop(previousFocus);
 }
 overviewButton.addEventListener("click", () => selectSector(wt.matches ? undefined : z ? undefined : lastSector));
 function updateMapHint() {
-  const hint = document.querySelector(".map-hint");
+  const hint = o("#seat-pan-help");
   if (hint) hint.textContent = wt.matches && !z && j === "auto" && pinchScale === null
     ? "Нажмите на нужную область или разведите два пальца, чтобы увеличить схему."
     : "Прокрутите схему, чтобы увидеть другие места.";
@@ -255,7 +358,7 @@ R.addEventListener("click", event => {
     window.scrollBy({top:rect.top + rect.height/2 - Math.max(50,(visible-cart)/2), behavior});
   });
 }, true);
-R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.disabled)return;if($||bookingClosed){Lt(e);return}const n=L.get(e.dataset.seat);l.has(n.id)?Q(n):l.size===4?Ht("Достигнут предел выбора. На одного зрителя можно оформить до четырёх мест."):Ut(n)});for(const t of["pointerover","focusin"])R.addEventListener(t,e=>{if(e.pointerType==="touch")return;const n=e.target.closest("button.seat");n&&Lt(n)});for(const t of["pointerout","focusout"])R.addEventListener(t,()=>{w.hidden=!0});window.addEventListener("scroll",()=>{w.hidden=!0},{passive:!0,capture:!0});function q() {
+R.addEventListener("click",t=>{const e=t.target.closest("button.seat");if(!e||e.disabled)return;if($||bookingClosed){Lt(e);return}const n=L.get(e.dataset.seat);l.has(n.id)?Q(n):l.size===4?Ht("За раз можно выбрать до четырёх мест."):Ut(n)});for(const t of["pointerover","focusin"])R.addEventListener(t,e=>{if(e.pointerType==="touch")return;const n=e.target.closest("button.seat");n&&Lt(n)});for(const t of["pointerout","focusout"])R.addEventListener(t,()=>{w.hidden=!0});window.addEventListener("scroll",()=>{w.hidden=!0},{passive:!0,capture:!0});function q() {
   const columns = z ? ut(z) : Math.max(...T.map(ut));
   const overhead = at ? 94 + columns * 4 : 137;
   const fittedSeat = Math.max(bt, Math.min(25, Math.floor((nt.clientWidth - overhead) / columns)));
@@ -338,18 +441,42 @@ o("#zoom-out").addEventListener("click", () => St(-6));
 o("#zoom-fit").addEventListener("click", () => selectSector(undefined));
 wt.addEventListener("change", () => selectSector(z));
 function W() {
+  const previousFocus = seatFocus();
   kt();
   const preserveFormSelection = serverCheckout && k.open && !st.hidden;
+  const removed = [];
   for (const seat of L.values()) {
     if (!preserveFormSelection && l.has(seat.id) &&
-        (S.has(seat.id) || K.has(seat.id) || temporarilyHeld.has(seat.id))) Q(seat);
+        (S.has(seat.id) || K.has(seat.id) || temporarilyHeld.has(seat.id))) {
+      removed.push(seat);
+      Q(seat, false);
+    }
     O(seat);
   }
-}addEventListener("storage",t=>{t.key!==it&&t.key!==Dt||(W(),k.open&&!st.hidden&&(updateBookingSummary(),bookingNotice("Схема зала изменилась. Проверьте выбранные места.", "warning")))});A()&&(addEventListener("kruzheva:data-updated",W),setInterval(()=>Y(a?.id).catch(()=>{}),1e4),addEventListener("focus",()=>Y(a?.id).catch(()=>{})));
-if (serverCheckout) {
-  o("#held-seat-legend").hidden = false;
-  Y(a.id).catch(() => {});
+  if (seatMapMounted) refreshSeatTabStop(previousFocus);
+  if (removed.length) {
+    F();
+    if (!k.open && !bookingClosed && !bookingInProgress) {
+      Ht(removed.length === 1
+        ? y(removed[0]) + ": место больше недоступно и снято с выбора."
+        : "Некоторые выбранные места стали недоступны и сняты с выбора.");
+    }
+  }
+}addEventListener("storage",t=>{t.key!==it&&t.key!==Dt||(W(),k.open&&!st.hidden&&(updateBookingSummary(),bookingNotice("Схема зала изменилась. Проверьте выбранные места.", "warning")))});let periodicSeatRefresh = null;
+function pollSeats() {
+  if (!a?.id || document.hidden || periodicSeatRefresh) return;
+  periodicSeatRefresh = Y(a.id).catch(() => {}).finally(() => { periodicSeatRefresh = null; });
 }
+if (A()) {
+  addEventListener("kruzheva:data-updated", W);
+  addEventListener("focus", pollSeats);
+  document.addEventListener("visibilitychange", pollSeats);
+  if (a?.id) {
+    setInterval(pollSeats, 10_000);
+    pollSeats();
+  }
+}
+if (serverCheckout) o("#held-seat-legend").hidden = false;
 P.addEventListener("click", async () => {
   if (bookingClosed || bookingUnavailable || !l.size || k.open || bookingInProgress) return;
   v = undefined;
@@ -381,11 +508,15 @@ k.addEventListener("close", () => {
     const focusTarget = bookingClosed && bookingClosedNotice
       ? (savedInvitations ? closedTicketsButton : bookingClosedNotice)
       : savedInvitations ? lt : P.disabled ? o("#hall-title") : P;
-    focusTarget.focus({ preventScroll: true });
+    const selected = !savedInvitations && !bookingClosed && !bookingUnavailable
+      ? [...l.values()].map(seat => seat.button).find(availableSeat) : null;
+    if (selected) selected.focus();
+    else focusTarget.focus({ preventScroll: true });
   }
   if (v) ot.reset();
 });
-const V=o("#guest-last-name"),D=o("#guest-first-name"),tt=o("#guest-middle-name"),G=o("#guest-phone"),H=o("#guest-email"),U=ot.querySelector('[type="submit"]');for(const t of[V,D,tt,G,H])t.addEventListener("input",()=>t.setCustomValidity(""));U.disabled=!1;function Kt(t,e){const n=[...crypto.getRandomValues(new Uint8Array(8))].map(s=>s.toString(16).padStart(2,"0")).join("").toUpperCase();return{id:n,guest:t,places:e}}function Wt(t){x=[{id:t.id,guest:t.guest,places:t.places.map(({id:n,section:s,row:i,number:c})=>({id:n,section:s,row:i,number:c}))},...x.filter(n=>n.id!==t.id)].slice(0,20);try{localStorage.setItem(rt,JSON.stringify(x));dispatchEvent(new Event("kruzheva:tickets-changed"))}catch{}}function Et(booking, invitations = seatInvitations(booking), fromSaved = false) {
+const V=o("#guest-last-name"),D=o("#guest-first-name"),tt=o("#guest-middle-name"),G=o("#guest-phone"),H=o("#guest-email"),U=ot.querySelector('[type="submit"]');for(const t of[V,D,tt,G,H])t.addEventListener("input",()=>t.setCustomValidity(""));U.disabled=!1;function Kt(t,e){const n=[...crypto.getRandomValues(new Uint8Array(8))].map(s=>s.toString(16).padStart(2,"0")).join("").toUpperCase();return{id:n,guest:t,places:e}}function Wt(t){x=[{id:t.id,guest:t.guest,...(t.seatOrdinals?{seatOrdinals:t.seatOrdinals}:{}),places:t.places.map(({id:n,section:s,row:i,number:c})=>({id:n,section:s,row:i,number:c}))},...x.filter(n=>n.id!==t.id)].slice(0,20);try{localStorage.setItem(rt,JSON.stringify(x));dispatchEvent(new Event("kruzheva:tickets-changed"))}catch{}}function Et(booking, invitations = seatInvitations(booking), fromSaved = false) {
+  mailStatusVersion += 1;
   v = booking;
   const heading = o("#ticket-heading");
   k.toggleAttribute("data-saved-invitations", fromSaved);
@@ -432,12 +563,8 @@ const V=o("#guest-last-name"),D=o("#guest-first-name"),tt=o("#guest-middle-name"
   const mailStatus = o("#ticket-mail-status");
   if (invitationEmail.prepare(booking.id, invitations.length, et()) || fromSaved) {
     mailStatus.hidden = true;
-  } else if (booking.emailSent === true) {
-    systemMessage(mailStatus, "success", "Письмо с приглашениями отправлено", "На этом устройстве они также доступны в разделе «Мои приглашения».");
-  } else if (booking.emailSent === false && A()) {
-    systemMessage(mailStatus, "warning", "Письмо с приглашениями не отправлено", "Приглашения доступны здесь. Чтобы отправить письмо ещё раз, в разделе «Мои приглашения» выберите «Найти приглашения по почте».");
   } else {
-    systemMessage(mailStatus, "info", "Приглашения на этом устройстве", "Чтобы открыть их позже, перейдите в раздел «Мои приглашения».");
+    renderCheckoutMail(mailStatus, booking.mailDelivery, booking.emailSent);
   }
   o("#ticket-save-error").hidden = true;
   st.hidden = true;
@@ -470,15 +597,19 @@ let cancellationSelection = null;
 let savedView = "list";
 let savedViewVersion = 0;
 let recoveryBlockedUntil = 0;
+let cancellationBlockedUntil = 0;
+let recoveryPending = false;
 function refreshRecoveryLimit() {
-  if (cancellationBookingId || savedRecovery.hidden) return;
-  const seconds = Math.max(0, Math.ceil((recoveryBlockedUntil - Date.now()) / 1000));
+  if (savedRecovery.hidden) return;
+  const deadline = cancellationBookingId ? cancellationBlockedUntil : recoveryBlockedUntil;
+  const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
   if (seconds) {
     recoveryButton.disabled = true;
     const time = Math.floor(seconds / 60) + " мин. " + String(seconds % 60).padStart(2, "0") + " сек.";
-    systemMessage(recoveryError, "warning", "Слишком много запросов", "Повторить поиск можно через " + time + ".");
-  } else if (recoveryBlockedUntil) {
-    recoveryBlockedUntil = 0;
+    systemMessage(recoveryError, "warning", "Слишком много запросов", (cancellationBookingId ? "Запросить ссылку снова можно через " : "Повторить поиск можно через ") + time + ".");
+  } else if (deadline) {
+    if (cancellationBookingId) cancellationBlockedUntil = 0;
+    else recoveryBlockedUntil = 0;
     recoveryError.replaceChildren();
     recoveryButton.disabled = !et();
   }
@@ -725,12 +856,13 @@ if (location.hash === "#my-tickets" || location.hash === "#recover-ticket") {
 o(".close-saved-tickets").addEventListener("click", () => ct.close());
 _.addEventListener("submit", async event => {
   event.preventDefault();
-  if (!ct.open || savedRecovery.hidden || !et() || recoveryButton.disabled) return;
+  if (!ct.open || savedRecovery.hidden || !et() || recoveryButton.disabled || recoveryPending) return;
   const bookingId = cancellationBookingId;
   const version = savedViewVersion;
   const email = o("#recover-email").value.trim();
   const trap = o("#recover-website").value;
   recoveryError.textContent = "";
+  recoveryPending = true;
   recoveryButton.disabled = true;
   try {
     if (bookingId) {
@@ -740,10 +872,16 @@ _.addEventListener("submit", async event => {
         body: JSON.stringify({ eventId: a.id, bookingId, email, trap }),
       });
       const result = await response.json().catch(() => null);
+      if (response.status === 429 && Number(result?.retryAfter) > 0) {
+        cancellationBlockedUntil = Date.now() + Number(result.retryAfter) * 1000;
+        if (ct.open && version === savedViewVersion) refreshRecoveryLimit();
+        return;
+      }
       if (!response.ok || !result?.ok) throw new Error(result?.error || "Не удалось запросить ссылку для отмены.");
     } else {
       const response = await fetch("/api/tickets/recovery", {
         method: "POST",
+        signal: AbortSignal.timeout(45000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ eventId: a.id, email, trap }),
       });
@@ -753,18 +891,15 @@ _.addEventListener("submit", async event => {
         if (ct.open && version === savedViewVersion) refreshRecoveryLimit();
         return;
       }
-      if (response.ok && result?.ok && result.notFound === true) {
-        if (ct.open && version === savedViewVersion) showSavedView("not-found");
-        return;
-      }
       if (!response.ok || !result?.requestId) throw new Error(result?.error || "Не удалось запросить код.");
       if (!ct.open || version !== savedViewVersion) return;
       ct.close();
       invitationEmail.openRecovery({ ...result, email }, async bookings => {
         const merged = new Map(x.map(ticket => [ticket.id, ticket]));
         for (const ticket of bookings) merged.set(ticket.id, ticket);
-        x = [...merged.values()].slice(0, 40);
-        try { localStorage.setItem(rt, JSON.stringify(x)); } catch {}
+        x = [...merged.values()];
+        // Show the full verified result; limit what this device retains after leaving the page.
+        try { localStorage.setItem(rt, JSON.stringify(x.slice(0, 40))); } catch {}
         await renderSavedBookings();
         if (!k.open) return;
         k.close();
@@ -780,11 +915,12 @@ _.addEventListener("submit", async event => {
     showSavedView("sent");
   } catch (failure) {
     if (ct.open && version === savedViewVersion) {
-      const detail = failure instanceof TypeError ? "" : failure.message;
+      const detail = failure instanceof TypeError || failure.name === "TimeoutError" ? "" : failure.message;
       systemMessage(recoveryError, "error", "Не удалось запросить письмо", detail || systemCopy.retry);
     }
   } finally {
-    if (version === savedViewVersion) recoveryButton.disabled = !et() || (!bookingId && recoveryBlockedUntil > Date.now());
+    recoveryPending = false;
+    if (version === savedViewVersion) recoveryButton.disabled = !et() || (bookingId ? cancellationBlockedUntil : recoveryBlockedUntil) > Date.now();
   }
 });
 ot.addEventListener("submit",async t=>{if(t.preventDefault(),U.disabled||bookingClosed)return;const e=o("#guest-consent");if(!e.reportValidity())return;if(o("#guest-website").value||Date.now()-xt<1200){bookingNotice("Оформление пока недоступно. Подождите несколько секунд и попробуйте ещё раз.", "warning");return}let n=[];try{n=JSON.parse(localStorage.getItem(mt)||"[]").filter(r=>Date.now()-r<6e5)}catch{}if(n.length>=6){bookingNotice("Слишком много попыток оформления. Попробуйте позже.", "warning");return}const s=[V,D,tt].map(r=>r.value.trim());for(let r=0;r<s.length;r++)if(s[r]&&!/^[\p{L}][\p{L} '-]{1,49}$/u.test(s[r])){const B=[V,D,tt][r];B.setCustomValidity("Укажите имя буквами."),B.reportValidity();return}const[i,c,u]=s;if(!i||!c){(i?D:V).reportValidity();return}const m=s.filter(Boolean).join(" "),f=formatGuestPhone(G.value),p=H.value.trim();G.value=f;const phoneDigits=f.replace(/\D/g,"");if(!/^\+?[0-9 ()-]{10,35}$/.test(f)||!/^\d{10,15}$/.test(phoneDigits)||(f.startsWith("+7")&&phoneDigits.length!==11)){G.setCustomValidity("Проверьте номер телефона."),G.reportValidity();return}if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p)){H.setCustomValidity("Проверьте адрес почты."),H.reportValidity();return}const h=l.size;if(W(),l.size!==h||h===0){updateBookingSummary(),bookingNotice("Место уже недоступно. Выберите другое", "warning");return}let g;try{g=Kt(m,[...l.values()].sort(comparePlaces)),Object.assign(g,{lastName:i,firstName:c,middleName:u,phone:f,email:p}),g.consent=e.checked,g.trap=o("#guest-website").value}catch{bookingNotice("Не удалось подготовить приглашения. Попробуйте ещё раз.");return}if(a){
@@ -898,6 +1034,7 @@ function preparePdfDownload(tickets) {
     button.setAttribute("aria-busy", "true");
     button.textContent = "Готовим PDF…";
     try {
+      const { buildInvitationPdf } = await import("./invitation-pdf.js?v=entry-copy");
       const file = await buildInvitationPdf(tickets, a || demoInvitationEvent);
       if (button.onclick !== download || !k.open) return;
       link.href = URL.createObjectURL(file);

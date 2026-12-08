@@ -1,6 +1,33 @@
 # Add this site block to the Caddyfile of your existing Caddy container.
 # Replace the domain with your own and mount the built dist directory at /srv/kruzheva.
 test.asgaroth.ru {
+    # On a publicly reachable demo only, uncomment the following header.
+    # header X-Robots-Tag "noindex, nofollow"
+    # To label a server-backed demo, uncomment this block on the demo domain only.
+    # handle /server-mode.json {
+    #     header Content-Type application/json
+    #     respond `{"server":true,"demo":true}` 200
+    # }
+    @privateRoutes path /admin /admin/ /admin.html /admin/setup /admin/setup/ /admin/forgot /admin/forgot/ /admin/account /admin/account/ /admin-setup.html /admin-forgot.html /admin-account.html /invitation /invitation.html /manage-booking /manage-booking.html /api /api/*
+    header @privateRoutes X-Robots-Tag "noindex, nofollow"
+    # The organizer embeds two previews from this same site.
+    header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
+
+    @organizerLinks path /admin/setup /admin/setup/ /admin/forgot /admin/forgot/ /admin/account /admin/account/ /admin-setup.html /admin-forgot.html /admin-account.html
+    header @organizerLinks {
+        defer
+        Cache-Control "no-store"
+        Referrer-Policy "no-referrer"
+        X-Content-Type-Options "nosniff"
+    }
+    redir /admin/ /admin 308
+    redir /admin/setup/ /admin/setup 308
+    redir /admin/forgot/ /admin/forgot 308
+    redir /admin/account/ /admin/account 308
+    rewrite /admin/setup /admin-setup.html
+    rewrite /admin/forgot /admin-forgot.html
+    rewrite /admin/account /admin-account.html
+
     handle /api/* {
         reverse_proxy kruzheva-api:3000
     }

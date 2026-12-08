@@ -3,6 +3,8 @@ import QRCode from 'qrcode'
 import sharp from 'sharp'
 import { create as readFont } from 'fontkit'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { MailCompositionError } from './logger.mjs'
+import { normalizeMailbox } from './mailbox.mjs'
 
 const host = process.env.SMTP_HOST?.trim()
 const tlsServername = process.env.SMTP_TLS_SERVERNAME?.trim() || host
@@ -14,12 +16,12 @@ const port = Number(process.env.SMTP_PORT || 465)
 const secure = process.env.SMTP_SECURE?.trim().toLowerCase() === 'true'
 export const mailEnabled = process.env.SMTP_ENABLED?.trim().toLowerCase() === 'true'
 if (mailEnabled && (!host || !fromEmail || !fromName || !user || !pass || !Number.isInteger(port) || port < 1 || port > 65535 || (port === 465 && !secure))) {
-  throw new Error('Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, SMTP_FROM_EMAIL and SMTP_FROM_NAME in .env')
+  throw Object.assign(new Error('Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, SMTP_FROM_EMAIL and SMTP_FROM_NAME in .env'), { code: 'APP_CONFIGURATION' })
 }
 
 const transport = mailEnabled ? nodemailer.createTransport({
   host, port, secure, requireTLS: !secure,
-  auth: { user, pass },
+  auth: { user, pass }, logger: false, debug: false,
   tls: { servername: tlsServername, rejectUnauthorized: true, minVersion: 'TLSv1.2' },
   connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
 }) : null
@@ -213,7 +215,7 @@ async function ticketImage(record, event, title, whenAndWhere, qr, qrSize) {
     <path d="M${divider} 12V${height - 12}" stroke="${stubText}" stroke-opacity=".38" stroke-dasharray="4 5"/>
     ${lines.join('')}
     <text x="${stubX}" y="${qrTop + qrSize + 26}" fill="${stubText}" text-anchor="middle" font-family="DejaVu Sans" font-size="17">№ ${escapeHtml(record.id)}</text>
-    <text x="${stubX}" y="${qrTop + qrSize + 53}" fill="${stubText}" text-anchor="middle" font-family="DejaVu Sans" font-size="18">Покажите код на входе</text>
+    <text x="${stubX}" y="${qrTop + qrSize + 53}" fill="${stubText}" text-anchor="middle" font-family="DejaVu Sans" font-size="18">Покажите приглашение на входе</text>
     </g>
   </svg>`
 
@@ -289,8 +291,8 @@ export async function buildTicketMail(recipient, entries, recovery = false) {
   const unit = { one: 'место', few: 'места', many: 'мест', other: 'места' }[new Intl.PluralRules('ru').select(placeCount)]
   const heading = (placeCount === 1 ? 'Ваше приглашение' : 'Ваши приглашения') + ` · ${placeCount} ${unit}`
   const hint = placeCount === 1
-    ? 'На входе покажите QR-код. Приглашение можно заранее сохранить из вложения.'
-    : 'На входе покажите QR-код для каждого места. Приглашения можно заранее сохранить из вложений.'
+    ? 'На входе покажите приглашение. Его можно заранее сохранить из вложения.'
+    : 'На входе покажите приглашение на каждое место. Их можно заранее сохранить из вложений.'
   const footer = 'Если вы не оформляли приглашение, проигнорируйте письмо.'
   const sections = Array.from(groups.values(), ({ event, guest, tickets, manageLink }, index) => {
     const title = event.title || 'Концерт «Кружева»'
@@ -349,18 +351,25 @@ export async function buildTicketMail(recipient, entries, recovery = false) {
   }
 }
 
-export async function sendTicketMail(recipient, entries, recovery = false) {
+export async function sendTicketMail(recipient, entries, recovery = false, { messageId } = {}) {
   if (!transport) throw new Error('SMTP не настроен')
-  await transport.sendMail(await buildTicketMail(recipient, entries, recovery))
+  let message
+  try {
+    message = await buildTicketMail(recipient, entries, recovery)
+  } catch {
+    throw new MailCompositionError()
+  }
+  await transport.sendMail(messageId ? { ...message, messageId } : message)
 }
 
-export async function sendEmailVerificationCode(recipient, code) {
-  if (!transport) throw new Error('SMTP не настроен')
+export function buildEmailVerificationMail(recipient, code, { purpose } = {}) {
   const heading = 'Подтверждение электронной почты'
   const instruction = 'Введите этот код в окне подтверждения на сайте «Кружева».'
-  const validity = 'Код действует 10 минут.'
+  const validity = purpose === 'checkout'
+    ? 'Код действует до окончания удержания мест. Оставшееся время видно на странице оформления. Повторная отправка кода не продлевает удержание.'
+    : 'Код действует 10 минут.'
   const footer = 'Если вы не запрашивали код, просто проигнорируйте это письмо.'
-  await transport.sendMail({
+  return {
     from: { name: fromName, address: fromEmail },
     to: recipient,
     subject: 'Код подтверждения почты — Кружева',
@@ -384,7 +393,12 @@ export async function sendEmailVerificationCode(recipient, code) {
         <!--[if mso]></td></tr></table><![endif]-->
       </td></tr>
     </table>`,
-  })
+  }
+}
+
+export async function sendEmailVerificationCode(recipient, code, options) {
+  if (!transport) throw new Error('SMTP не настроен')
+  await transport.sendMail(buildEmailVerificationMail(recipient, code, options))
 }
 
 export function buildCancellationMail(recipient, event, link) {
@@ -422,28 +436,69 @@ export function buildCancellationMail(recipient, event, link) {
 
 export async function sendCancellationMail(recipient, event, link) {
   if (!transport) throw new Error('SMTP не настроен')
-  await transport.sendMail(buildCancellationMail(recipient, event, link))
+  let message
+  try {
+    message = buildCancellationMail(recipient, event, link)
+  } catch {
+    throw new MailCompositionError()
+  }
+  await transport.sendMail(message)
 }
 
-export async function sendSupportMail({ name, email, message, page, reference }) {
-  if (!transport) throw new Error('SMTP не настроен')
-  const recipient = process.env.SUPPORT_TO_EMAIL?.trim() || fromEmail
-  if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw new Error('Некорректный адрес поддержки')
-  await transport.sendMail({
+export function buildSupportMail({ name, email, message, page, reference }, recipient = process.env.SUPPORT_TO_EMAIL?.trim() || fromEmail) {
+  const organizer = normalizeMailbox(recipient)
+  const sender = normalizeMailbox(email)
+  if (!organizer || !sender) throw new MailCompositionError()
+  return {
     from: { name: fromName, address: fromEmail },
-    to: recipient,
-    replyTo: { name, address: email },
+    to: [{ address: organizer }],
+    replyTo: { name, address: sender },
     subject: `Обращение ${reference} — Кружева`,
-    text: `Номер обращения: ${reference}\nИмя: ${name}\nПочта: ${email}\nСтраница: ${page}\n\nСообщение:\n${message}`,
-  })
+    text: `Номер обращения: ${reference}\nИмя: ${name}\nПочта: ${sender}\nСтраница: ${page}\n\nСообщение:\n${message}`,
+  }
 }
 
-export async function sendSupportConfirmation({ name, email, reference }) {
-  if (!transport) throw new Error('SMTP не настроен')
-  await transport.sendMail({
+export function buildSupportConfirmation({ name, email, reference }) {
+  const recipient = normalizeMailbox(email)
+  if (!recipient) throw new MailCompositionError()
+  return {
     from: { name: fromName, address: fromEmail },
-    to: email,
+    to: [{ address: recipient }],
     subject: `Обращение ${reference} получено — Кружева`,
     text: `Здравствуйте, ${name}.\n\nОбращение № ${reference} получено. Сохраните этот номер, чтобы при необходимости уточнить статус. Организатор сможет ответить на этот адрес.\n\nЕсли вы не отправляли обращение, просто проигнорируйте это письмо.`,
-  })
+  }
+}
+
+export async function sendSupportMail(details) {
+  if (!transport) throw new Error('SMTP не настроен')
+  await transport.sendMail(buildSupportMail(details))
+}
+
+export async function sendSupportConfirmation(details) {
+  if (!transport) throw new Error('SMTP не настроен')
+  await transport.sendMail(buildSupportConfirmation(details))
+}
+
+export function buildOrganizerLinkMail({ email, purpose, link }) {
+  const to = normalizeMailbox(email)
+  if (!to) throw new MailCompositionError()
+  const labels = {
+    invite: ['Кружева — доступ в кабинет организатора', 'Для вас создана учётная запись в кабинете организатора сайта ансамбля танца «Кружева». Чтобы начать работу, установите личный пароль.', 'Установить пароль', '24 часов'],
+    reset: ['Кружева — восстановление пароля', 'Чтобы восстановить доступ к кабинету организатора, установите новый пароль.', 'Установить новый пароль', '30 минут'],
+    email: ['Кружева — подтверждение нового адреса', 'Подтвердите новый адрес электронной почты для кабинета организатора.', 'Подтвердить адрес', '30 минут'],
+  }
+  if (!Object.hasOwn(labels, purpose)) throw new MailCompositionError()
+  const [subject, intro, button, duration] = labels[purpose]
+  const notice = `Ссылка действительна в течение ${duration} и может быть использована только один раз.`
+  const ignore = 'Если вы не ожидали этого письма, проигнорируйте его.'
+  return {
+    from: { name: fromName, address: fromEmail }, to: [{ address: to }], subject,
+    text: `Здравствуйте!\n\n${intro}\n\n${button}: ${link}\n\n${notice}\n${ignore}`,
+    html: `<div lang="ru" style="background:#f8f6f1;padding:20px;font:16px/1.6 Arial,sans-serif;color:#131833"><div style="background:#fff;max-width:560px;margin:0 auto;border-radius:12px;padding:22px"><p style="font:700 29px Georgia,serif;color:#84641a">Кружева</p><p>Здравствуйте!</p><p>${escapeHtml(intro)}</p><p><a href="${escapeHtml(link)}" style="display:inline-block;background:#141936;color:white;padding:13px 18px;border-radius:9px;text-decoration:none">${escapeHtml(button)}</a></p><p>${escapeHtml(notice)}</p><p>${escapeHtml(ignore)}</p></div></div>`,
+  }
+}
+export async function sendOrganizerLinkMail(data) {
+  if (!transport) throw new Error('SMTP не настроен')
+  const result = await transport.sendMail(buildOrganizerLinkMail(data))
+  if (!result.accepted?.length) throw new Error('SMTP не принял сообщение')
 }

@@ -10,16 +10,16 @@
   <script type="module" crossorigin src="./assets/modulepreload-polyfill-B5Qt9EMX.js"></script>
   <script type="module" crossorigin src="./assets/ui-CaFGTS1W.js"></script>
   <script type="module" crossorigin src="./assets/demo-events-flow-v3.js"></script>
-  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=pinch-zoom-1"></script>
-  <link rel="modulepreload" crossorigin href="./assets/demo-hall-flow-v3.js?v=event-loading">
-  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=pinch-zoom-1">
+  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=pdf-on-demand"></script>
+  <link rel="modulepreload" crossorigin href="./assets/demo-hall-flow-v3.js?v=perf-snapshot">
+  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=pdf-on-demand">
   <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
   <link rel="stylesheet" crossorigin href="./assets/600-DlkEpjBe.css">
   <link rel="stylesheet" crossorigin href="./assets/latin-400-CZaoA-K1.css">
   <link rel="stylesheet" crossorigin href="./assets/style-flow-v3.css?v=seat-touch-1">
 <link rel="stylesheet" href="./assets/support-chat.css?v=mobile-compact-10">
 <link rel="stylesheet" href="./assets/seat-hold.css?v=4">
-<link rel="stylesheet" href="./assets/hall-legend.css?v=1">
+<link rel="stylesheet" href="./assets/hall-legend.css?v=a11y-01">
 <link rel="stylesheet" href="./assets/manage-booking.css?v=1">
 <link rel="stylesheet" href="./assets/saved-tickets.css?v=12">
 <link rel="stylesheet" href="./assets/system-messages.css?v=event-loading">
@@ -52,7 +52,7 @@
     <p id="demo-event-meta"></p>
   </div>
   <section class="hall" id="hall" aria-labelledby="hall-title" hidden><div class="shell">
-    <div id="hall-heading" class="section-heading reveal"><span class="eyebrow"><i data-icon="spark"></i> Схема зала</span><h1 id="hall-title" tabindex="-1">Выберите места</h1><p>Четыре приглашения на одного зрителя.</p></div>
+    <div id="hall-heading" class="section-heading reveal"><span class="eyebrow"><i data-icon="spark"></i> Схема зала</span><h1 id="hall-title" tabindex="-1">Выберите места</h1><p>За раз можно выбрать до четырёх мест.</p></div>
     <div id="booking-unavailable" class="system-message" data-system-kind="warning" hidden>
       <span class="system-message-icon" aria-hidden="true">!</span>
       <div class="system-message-content">
@@ -91,11 +91,12 @@
             <button type="button" id="zoom-in" aria-label="Увеличить схему">+</button>
           </div>
         </div>
-        <div class="map-scroll" id="map-scroll" aria-label="Схема мест, прокручивается по горизонтали"><div class="seat-plan" id="seat-plan"><div class="stage">Сцена</div><div id="sections"></div></div></div>
-        <p class="map-hint">Прокрутите схему, чтобы увидеть другие места.</p>
+        <div class="map-scroll" id="map-scroll" aria-label="Схема мест, прокручивается по горизонтали"><div class="seat-plan" id="seat-plan" role="group" aria-label="Места на схеме" aria-describedby="seat-keyboard-help"><div class="stage">Сцена</div><div id="sections"></div></div></div>
+        <p class="map-hint keyboard-map-hint" id="seat-keyboard-help">На клавиатуре: стрелки перемещают фокус, Пробел или Enter выбирают и снимают место. Tab переводит к следующему элементу.</p>
+        <p class="map-hint" id="seat-pan-help">Прокрутите схему, чтобы увидеть другие места.</p>
       </div>
       <aside class="cart glass" id="cart" aria-label="Выбранные места">
-        <div class="cart-header flex items-center justify-between"><h3><i data-icon="ticket"></i> Ваши места</h3><span id="cart-count" aria-live="polite">Выбрано 0 из 4 мест</span><button id="mobile-cart-toggle" type="button" aria-expanded="false" aria-controls="seat-list" aria-label="Показать выбранные места">⌃</button></div>
+        <div class="cart-header flex items-center justify-between"><h3><i data-icon="ticket"></i> Ваши места</h3><span id="cart-count" role="status">Выбрано 0 из 4 мест</span><button id="mobile-cart-toggle" type="button" aria-expanded="false" aria-controls="seat-list" aria-label="Показать выбранные места">⌃</button></div>
         <p id="empty-cart">Нажмите на свободное кресло на схеме.</p>
         <ul id="seat-list"></ul>
         <div class="cart-total flex items-center justify-between"><span>Вход по приглашениям</span><strong>Бесплатно</strong></div>
@@ -111,7 +112,7 @@
   <div><a class="brand inline-flex" href="./"><img src="./assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева, ансамбль танца"></a><p>Губернаторская детская школа искусств<br>Народный коллектив ансамбля танца «Кружева»</p></div>
   <div><h2>Площадка</h2><p id="hall-footer-venue">Концертный зал ЦКК «Патриот»</p></div>
   <div><h2>Контакты</h2><div class="footer-contact-links"><a id="hall-phone" hidden></a><a id="hall-ensemble-vk" href="https://vk.ru/kruzheva73" target="_blank" rel="noopener noreferrer">Группа ансамбля ВКонтакте</a><a id="hall-venue-vk" href="https://vk.com/club170417952" target="_blank" rel="noopener noreferrer">Группа площадки ВКонтакте</a></div></div>
-</div><div class="shell footer-note">Демо-сайт оформления приглашений</div></footer>
+</div><div class="shell footer-note"><span data-public-site-label>Сайт оформления приглашений</span></div></footer>
 <div id="seat-tip" class="seat-tip glass" role="tooltip" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <dialog class="booking-dialog glass" id="booking-dialog" aria-labelledby="dialog-title">
@@ -130,7 +131,7 @@
       <label for="guest-email">Адрес почты</label><input id="guest-email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="Адрес почты" required>
       <div class="bot-trap" aria-hidden="true"><label for="guest-website">Сайт</label><input id="guest-website" name="website" tabindex="-1" autocomplete="off"></div>
       <label class="consent-field"><input id="guest-consent" name="consent" type="checkbox" required><span>Согласен(на) на обработку персональных данных для оформления приглашения. <a href="./privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a></span></label>
-      <p class="form-note">Демо-приглашение сформируется в вашем браузере.</p>
+      <p class="form-note">После оформления здесь можно будет открыть и скачать приглашения.</p>
       <p id="booking-error" role="alert"></p>
       </div><div class="guest-form-footer"><button class="gold-button checkout" type="submit" disabled>Оформить приглашения</button></div>
     </form>
@@ -232,62 +233,14 @@
 </dialog>
 
 
-<script type="module" src="./assets/support-chat.js?v=mobile-final-10"></script>
+<script type="module" src="./assets/support-chat.js?v=func-03"></script>
 <div class="hall-legend-tip" id="legend-free" role="tooltip" hidden>Можно выбрать это место.</div>
 <div class="hall-legend-tip" id="legend-occupied" role="tooltip" hidden>На это место уже оформлено приглашение.</div>
 <div class="hall-legend-tip" id="legend-blocked" role="tooltip" hidden>Это место нельзя выбрать.</div>
 <div class="hall-legend-tip" id="legend-held" role="tooltip" hidden>Другой зритель оформляет приглашение. Место может освободиться.</div>
 <div class="hall-legend-tip" id="legend-chosen" role="tooltip" hidden>Вы выбрали это место. Нажмите на него ещё раз, чтобы отменить выбор.</div>
 <script type="module" src="./assets/hall-legend.js?v=1"></script>
-<script>
-(() => {
- const cart = document.getElementById('cart'), toggle = document.getElementById('mobile-cart-toggle');
- if (!cart || !toggle) return;
- const mobile = matchMedia('(max-width: 760px)');
- const measure = () => {
-  const active = mobile.matches && cart.classList.contains('mobile-cart');
-  document.body.style.setProperty('--mobile-cart-height', active ? cart.getBoundingClientRect().height + 'px' : '0px');
-  if (!active && cart.classList.contains('cart-expanded')) { cart.classList.remove('cart-expanded'); toggle.setAttribute('aria-expanded','false'); toggle.setAttribute('aria-label','Показать выбранные места'); toggle.textContent='⌃'; }
- };
- const map = document.getElementById('map-scroll');
- let lastSeat = null;
- let frame = 0;
- function revealSeat() {
-  cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(() => {
-   if (!mobile.matches || !cart.classList.contains('mobile-cart') || !lastSeat?.isConnected || !lastSeat.getClientRects().length) return;
-   const viewportBottom = (window.visualViewport?.offsetTop ?? 0) + (window.visualViewport?.height ?? innerHeight);
-   const limit = Math.min(viewportBottom, cart.getBoundingClientRect().top) - 16;
-   const row = lastSeat.closest('.seat-row') || lastSeat;
-   const bounds = map.getBoundingClientRect();
-   let rect = row.getBoundingClientRect();
-   if (rect.bottom > bounds.bottom - 8) map.scrollTop += rect.bottom - bounds.bottom + 8;
-   else if (rect.top < bounds.top + 8) map.scrollTop -= bounds.top + 8 - rect.top;
-   rect = row.getBoundingClientRect();
-   const delta = Math.ceil(rect.bottom - limit);
-   if (delta > 0) window.scrollBy({top:delta,behavior:'instant'});
-  });
- }
- map?.addEventListener('click', event => {
-  const seat = event.target.closest('button.seat');
-  if (!mobile.matches || !seat || seat.disabled) return;
-  lastSeat = seat;
-  revealSeat();
- });
- toggle.addEventListener('click', () => {
-  const expanded = cart.classList.toggle('cart-expanded');
-  toggle.setAttribute('aria-expanded', String(expanded));
-  toggle.setAttribute('aria-label', expanded ? 'Свернуть выбранные места' : 'Показать выбранные места');
-  toggle.textContent = expanded ? '⌄' : '⌃';
-  measure();
-  if (expanded) revealSeat();
- });
- if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(cart);
- new MutationObserver(measure).observe(cart,{attributes:true,attributeFilter:['class']});
- window.addEventListener('resize',measure);
- measure();
-})();
-</script>
+<script src="./assets/hall-cart-mobile.js"></script>
 <script type="module" src="./assets/mobile-viewport.js?v=saved-mobile-1"></script>
 </body>
 </html>

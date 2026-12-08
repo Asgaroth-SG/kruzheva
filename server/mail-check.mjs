@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import nodemailer from 'nodemailer'
 import { simpleParser } from 'mailparser'
 import sharp from 'sharp'
-import { buildTicketMail } from './mailer.mjs'
+import { buildEmailVerificationMail, buildTicketMail, buildSupportMail, buildSupportConfirmation } from './mailer.mjs'
 
 const bookingId = 'A1B2C3D4E5F60708'
 const records = [7, 8].map((number, index) => ({
@@ -18,6 +18,15 @@ const mail = await buildTicketMail('anna@example.ru', records.map((record, index
 assert.equal(mail.to, 'anna@example.ru')
 assert.match(mail.text, /Иванова Анна/)
 assert.match(mail.text, /^Ваши приглашения · 2 места/)
+for (const body of [mail.text, mail.html]) {
+  assert.match(body, /На входе покажите приглашение на каждое место\./)
+  assert.doesNotMatch(body, /На входе покажите QR-код/)
+}
+const single = await buildTicketMail('anna@example.ru', [{ record: records[0], event, link: links[0] }])
+for (const body of [single.text, single.html]) {
+  assert.match(body, /На входе покажите приглашение\./)
+  assert.doesNotMatch(body, /На входе покажите QR-код/)
+}
 assert.ok(mail.text.includes('17 мая 2027 в 17:00'))
 assert.ok(mail.html.includes(event.venue.address))
 assert.equal(mail.html.split(manageLink).length - 1, 1)
@@ -65,4 +74,29 @@ const recovery = await buildTicketMail('anna@example.ru', [
 assert.match(recovery.text, /^Ваши приглашения/)
 assert.ok(recovery.html.includes(event.title))
 assert.ok(recovery.html.includes('Другой концерт'))
+for (const options of [{ purpose: 'checkout' }, undefined]) {
+  const codeMail = buildEmailVerificationMail('anna@example.test', '007042', options)
+  const { message } = await transport.sendMail({ ...codeMail, from: 'test@example.test' })
+  const parsedCode = await simpleParser(message)
+  const expected = options ? /до окончания удержания мест/ : /Код действует 10 минут/
+  for (const body of [parsedCode.text, parsedCode.html]) {
+    assert.match(body, /007042/)
+    assert.match(body, expected)
+    if (options) {
+      assert.match(body, /не продлевает удержание/)
+      assert.doesNotMatch(body, /Код действует 10 минут/)
+    }
+  }
+}
+const support = { name: 'Анна', email: '  ANNA+TEST@EXAMPLE.TEST  ', reference: 'TEST-1', message: 'Тест', page: '/' }
+const letters = [
+  [buildSupportMail(support, 'organizer@example.test'), 'organizer@example.test'],
+  [buildSupportConfirmation(support), 'anna+test@example.test'],
+]
+for (const [letter, address] of letters) {
+  const { envelope, message } = await transport.sendMail({ ...letter, from: 'test@example.test' })
+  assert.deepEqual(envelope.to, [address])
+  assert.deepEqual((await simpleParser(message)).to.value.map(entry => entry.address), [address])
+}
+assert.throws(() => buildSupportConfirmation({ ...support, email: 'a@example.test,b@example.test' }))
 console.log('Mail composition check passed')
