@@ -4,6 +4,8 @@ const error = message => { el('auth-error').textContent = message }
 const showEmail = email => {
   el('organizer-email').textContent = email
   el('organizer-email').hidden = false
+  const currentEmail = el('current-email-display')
+  if (currentEmail) currentEmail.textContent = email
 }
 async function request(path, data) {
   const response = await fetch('/api/organizer/' + path, {
@@ -21,19 +23,49 @@ function wire(form, action) {
     const submit = form.querySelector('button[type=submit]')
     if (submit.disabled) return
     const values = Object.fromEntries(new FormData(form))
-    error(''); status('')
-    if (values.password !== values.confirmation) return error('Пароли не совпадают.')
+    const dialog = form.closest('dialog')
+    const notify = (kind, message) => el(dialog ? `${dialog.id}-${kind}` : `auth-${kind}`).textContent = message
+    notify('error', ''); notify('status', ''); error(''); status('')
+    if (values.password !== values.confirmation) return notify('error', 'Пароли не совпадают.')
     submit.disabled = true
     form.setAttribute('aria-busy', 'true')
-    status('Подождите…')
+    const caption = submit.textContent
+    submit.textContent = 'Подождите…'
     try { await action(values) }
-    catch (failure) { status(''); error(failure.message) }
-    finally { submit.disabled = false; form.removeAttribute('aria-busy') }
+    catch (failure) { notify('status', ''); notify('error', failure.message) }
+    finally { submit.disabled = false; submit.textContent = caption; form.removeAttribute('aria-busy') }
   })
 }
-for (const toggle of document.querySelectorAll('[data-show]')) {
-  const fields = [...toggle.closest('form').querySelectorAll('input[type=password]')]
-  toggle.addEventListener('change', () => fields.forEach(input => { input.type = toggle.checked ? 'text' : 'password' }))
+function setPasswordVisibility(toggle, visible) {
+  const input = el(toggle.getAttribute('aria-controls'))
+  input.type = visible ? 'text' : 'password'
+  toggle.setAttribute('aria-pressed', String(visible))
+  toggle.setAttribute('aria-label', visible ? 'Скрыть пароль' : 'Показать пароль')
+  toggle.title = toggle.getAttribute('aria-label')
+}
+function resetPasswordVisibility(form) {
+  for (const toggle of form.querySelectorAll('[data-password-toggle]')) setPasswordVisibility(toggle, false)
+}
+for (const toggle of document.querySelectorAll('[data-password-toggle]')) {
+  toggle.addEventListener('click', () => setPasswordVisibility(toggle, toggle.getAttribute('aria-pressed') !== 'true'))
+}
+for (const opener of document.querySelectorAll('[data-dialog]')) {
+  const dialog = el(opener.dataset.dialog)
+  const form = dialog.querySelector('form')
+  const busy = () => form.hasAttribute('aria-busy')
+  opener.addEventListener('click', () => {
+    error(''); status('')
+    dialog.showModal()
+  })
+  for (const close of dialog.querySelectorAll('[data-close]')) close.addEventListener('click', () => { if (!busy()) dialog.close() })
+  dialog.addEventListener('cancel', event => { if (busy()) event.preventDefault() })
+  dialog.addEventListener('close', () => {
+    form.reset()
+    resetPasswordVisibility(form)
+    el(`${dialog.id}-error`).textContent = ''
+    el(`${dialog.id}-status`).textContent = ''
+    opener.focus()
+  })
 }
 async function start() {
   switch (document.body.dataset.page) {
@@ -55,6 +87,7 @@ async function start() {
       const form = el('setup-form')
       if (detail.purpose === 'email') {
         document.querySelector('h1').textContent = 'Подтверждение электронной почты'
+        document.querySelector('.auth-intro').textContent = 'Подтвердите новый адрес для входа в кабинет.'
         el('setup-submit').textContent = 'Подтвердить адрес'
         el('password-fields').hidden = true
         for (const input of el('password-fields').querySelectorAll('input')) input.disabled = true
@@ -63,6 +96,7 @@ async function start() {
       wire(form, async values => {
         await request('finish', { ...values, token })
         form.reset()
+        resetPasswordVisibility(form)
         form.hidden = true
         status(detail.purpose === 'email' ? 'Адрес подтверждён. Войдите с новым адресом.' : 'Пароль сохранён. Теперь можно войти в кабинет.')
       })
@@ -78,7 +112,9 @@ async function start() {
       break
     }
     case 'account': {
+      status('Загружаем учётную запись…')
       const info = await request('account')
+      status('')
       showEmail(info.email)
       el('account-controls').hidden = false
       wire(el('password-form'), async values => {
@@ -87,7 +123,7 @@ async function start() {
       })
       wire(el('email-form'), async values => {
         await request('account/email', values)
-        el('email-form').reset()
+        el('email-dialog').close()
         status('Откройте ссылку из письма на новый адрес в этом браузере.')
       })
       wire(el('sessions-form'), async () => {
@@ -97,4 +133,4 @@ async function start() {
     }
   }
 }
-start().catch(failure => error(failure.message))
+start().catch(failure => { status(''); error(failure.message) })

@@ -445,7 +445,7 @@ async function sn() {
       a('#admin-forgot-link').hidden = !personal;
       email.required = personal;
       email.disabled = !personal;
-      dialog.querySelector('.admin-login-intro').textContent = personal ? 'Войдите с почтой и личным паролем.' : 'Введите пароль, чтобы открыть кабинет.';
+      dialog.querySelector('.admin-login-intro').textContent = personal ? 'Войдите в свою учётную запись.' : 'Введите пароль, чтобы открыть кабинет.';
     };
     legacy.addEventListener('change', refresh);
     showFormValidation(form, error, { password:'Введите пароль организатора.', email:'Введите адрес электронной почты.' });
@@ -479,7 +479,7 @@ async function sn() {
         (useLegacy() ? input : email).focus();
       } finally {
         submit.disabled=false;
-        submit.textContent='Открыть кабинет';
+        submit.textContent='Войти';
         form.removeAttribute('aria-busy');
       }
     });

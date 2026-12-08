@@ -251,3 +251,33 @@ html[data-admin-theme="dark"] #admin-login .field {
     place-items: start center;
   }
 }
+
+/* Shared authentication design, scoped away from the organizer workspace. */
+#admin-login .admin-login-card { max-width: 440px; border: 1px solid #e6e1e9; border-top: 3px solid #e8c67d; padding: 32px; }
+#admin-login .admin-login-logo { width: 174px; margin-bottom: 20px; }
+#admin-login .admin-login-kicker { font-size: 11px; color: #777383; letter-spacing: .1em; }
+#admin-login #admin-login-title { font-size: clamp(24px, 5vw, 29px); letter-spacing: -.035em; }
+#admin-login #admin-login-form { display: grid; gap: 10px; margin-top: 24px; }
+#admin-login #admin-email-field { display: grid; gap: 7px; }
+#admin-login [hidden] { display: none !important; }
+#admin-login #admin-email, #admin-login #admin-password { color: #22263f; background: #fff; font: inherit; min-height: 48px; }
+#admin-login #admin-email { width: 100%; padding: 11px 13px; border: 1px solid #dcd9e4; border-radius: 10px; }
+#admin-login .admin-password-control { background: white; border-color: #dcd9e4; border-radius: 10px; overflow: hidden; }
+#admin-login #admin-password-toggle { color: #6c687b; border-left: 0; min-height: 48px; }
+#admin-login #admin-login-form .button-primary { background: #efd18e; border: 1px solid #dfbf7d; color: #292333; border-radius: 10px; min-height: 48px; box-shadow: none; }
+#admin-login #admin-login-form .button-primary:hover:not(:disabled) { background: #e8c477; }
+#admin-login #admin-forgot-link { text-align: center; margin: 4px 0 0; font-size: 14px; }
+#admin-login #admin-forgot-link a { color: #5e5871; text-decoration: none; }
+#admin-login #admin-forgot-link a:hover { text-decoration: underline; }
+#admin-login input:-webkit-autofill { -webkit-box-shadow: 0 0 0 1000px #fff inset !important; -webkit-text-fill-color: #22263f !important; caret-color: #22263f; }
+@media (max-width: 480px) { #admin-login .admin-login-card { padding: 24px 20px; } }
+
+/* Authentication polish */
+#admin-login .admin-login-logo { margin-bottom: 14px; }
+#admin-login #admin-login-title { margin-top: 0; }
+#admin-login #admin-login-form { margin-top: 20px; }
+#admin-login #admin-email, #admin-login #admin-password { font: 400 16px AuthManrope, system-ui, sans-serif; padding: 11px 13px; }
+#admin-login #admin-email::placeholder, #admin-login #admin-password::placeholder { font-weight: 400; color: #777383; opacity: 1; }
+#admin-login #admin-forgot-link { text-align: right; margin: 0; }
+#admin-login #admin-forgot-link a { font-weight: 650; color: #514b67; }
+#admin-login #admin-login-form .button-primary { margin-top: 0; }

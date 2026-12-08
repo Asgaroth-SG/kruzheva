@@ -6,27 +6,22 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
   <title>Установить пароль — Кружева</title>
-  <link rel="stylesheet" href="/assets/admin-login.css?v=4">
-  <link rel="stylesheet" href="/assets/organizer-accounts.css?v=1">
-  <script type="module" src="/assets/organizer-accounts.js?v=1"></script>
+  <link rel="stylesheet" href="/assets/admin-login.css?v=6">
+  <link rel="stylesheet" href="/assets/organizer-accounts.css?v=3">
+  <script type="module" src="/assets/organizer-accounts.js?v=3"></script>
 </head>
 <body class="organizer-auth" data-page="setup">
-<main class="admin-login-card">
+<main class="admin-login-card auth-card">
   <img class="admin-login-logo" src="/assets/ensemble-logo-BrhCCwR8.webp" alt="Кружева">
   <h1>Установить пароль</h1>
-  <p id="auth-error" role="alert"></p>
-  <p id="auth-status" role="status"></p>
-  <p id="organizer-email" hidden></p>
+  <p class="auth-intro">Создайте пароль для входа в кабинет организатора.</p><p id="auth-error" class="auth-message auth-error" role="alert"></p>
+  <p id="auth-status" class="auth-message auth-status" role="status"></p><p id="organizer-email" class="auth-address" hidden></p>
   <form id="setup-form" hidden>
-    <div id="password-fields">
-    <label>Новый пароль<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
-    <label>Повторите пароль<input name="confirmation" type="password" autocomplete="new-password" minlength="12" required></label>
-    <label class="check"><input type="checkbox" data-show> Показать пароли</label>
-    </div>
-    <button type="submit" id="setup-submit">Сохранить пароль</button>
+    <div id="password-fields"><div class="auth-field"><label for="auth-password-1">Новый пароль</label><div class="auth-password-control"><input id="auth-password-1" name="password" type="password" autocomplete="new-password" minlength="12" required placeholder="Введите пароль"><button type="button" class="auth-password-toggle" data-password-toggle aria-controls="auth-password-1" aria-pressed="false" aria-label="Показать пароль" title="Показать пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div></div><p class="auth-hint">Не менее 12 символов.</p><div class="auth-field"><label for="auth-password-2">Повторите пароль</label><div class="auth-password-control"><input id="auth-password-2" name="confirmation" type="password" autocomplete="new-password" minlength="12" required placeholder="Введите пароль"><button type="button" class="auth-password-toggle" data-password-toggle aria-controls="auth-password-2" aria-pressed="false" aria-label="Показать пароль" title="Показать пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div></div></div>
+    <button class="auth-primary" type="submit" id="setup-submit">Сохранить пароль</button>
   </form>
   <p id="setup-recovery" hidden><a href="/admin/forgot">Запросить восстановление пароля</a></p>
-  <p><a href="/admin">Перейти в кабинет</a></p>
+  <a class="auth-back" href="/admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg>Вернуться к входу</a>
 </main>
 </body>
 </html>
