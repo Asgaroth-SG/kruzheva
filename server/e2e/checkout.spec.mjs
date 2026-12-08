@@ -114,7 +114,7 @@ test('Импорт JSON показывает изменения до запис�
     await page.setViewportSize({ width: 320, height: 740 })
     await page.goto(origin + '/admin.html')
     await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
-    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await page.getByRole('button', { name: 'Войти', exact: true }).click()
     await expect(page.locator('#admin-logout')).toBeVisible()
     const upload = page.locator('#import-backup')
     const dialog = page.getByRole('dialog', { name: 'Импортировать данные из JSON?' })
@@ -582,7 +582,7 @@ for (const width of [320, 360, 390]) {
     expect(await withinViewport(), 'privacy page overflow').toBe(true)
     await page.goto(origin + '/admin.html')
     await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
-    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await page.getByRole('button', { name: 'Войти', exact: true }).click()
     await expect(page.locator('#admin-logout')).toBeVisible()
     for (const panel of ['overview', 'events', 'venues', 'reservations']) {
       await page.locator('button[data-panel="' + panel + '"]').click()
@@ -608,7 +608,7 @@ test('Политика ресурсов разрешает штатные стр
   }
   await page.goto(origin + '/admin.html')
   await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
-  await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
   await expect(page.locator('#admin-logout')).toBeVisible()
   await page.locator('button[data-panel="events"]').click()
   await expect(page.locator('#site-preview-frame')).toBeAttached()
@@ -636,7 +636,7 @@ test('Кабинет сохраняет контакты ВКонтакте и �
   try {
     await page.goto(origin + '/admin.html')
     await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
-    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await page.getByRole('button', { name: 'Войти', exact: true }).click()
     await expect(page.locator('#admin-logout')).toBeVisible()
     await page.locator('button[data-panel="events"]').click()
     await expect(page.frameLocator('#site-preview-frame').locator('body')).toHaveClass(/design-preview/)
@@ -688,7 +688,7 @@ test('При конфликте между вкладками можно ско�
   try {
     await page.goto(admin)
     await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
-    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await page.getByRole('button', { name: 'Войти', exact: true }).click()
     await expect(page.locator('#admin-logout')).toBeVisible()
     await second.goto(admin)
     await expect(second.locator('#admin-logout')).toBeVisible()
@@ -1290,7 +1290,7 @@ test('Заголовок на главной и в предпросмотре с
     await page.setViewportSize({ width: 1360, height: 768 })
     await page.goto(origin + '/admin.html')
     await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
-    await page.getByRole('button', { name: 'Открыть кабинет' }).click()
+    await page.getByRole('button', { name: 'Войти', exact: true }).click()
     await page.locator('button[data-panel=events]').click()
     const previewTitle = page.frameLocator('#site-preview-frame').locator('.hero-title')
     await expect(previewTitle).toBeVisible()
