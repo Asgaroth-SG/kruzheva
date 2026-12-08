@@ -171,7 +171,25 @@ try {
     await page.goto(base+'/admin')
     await page.locator('#admin-email').fill(email)
     await page.locator('#admin-password').fill(password)
-    await page.getByRole('button',{name:'Открыть кабинет'}).click()
+    await page.getByRole('button',{name:'Войти',exact:true}).click()
+    await page.locator('#admin-account-link').waitFor({state:'visible'})
+    for (const width of [320, 390, 620, 1024]) {
+      await page.setViewportSize({width,height:740})
+      const layout = await page.locator('.admin-top').evaluate(el => {
+        const rect = node => node.getBoundingClientRect()
+        const logo = rect(el.querySelector('.admin-brand img'))
+        const title = rect(el.querySelector('.admin-brand span'))
+        const actions = rect(el.querySelector('.admin-header-actions'))
+        return {height:rect(el).height, logoRight:logo.right, actionsLeft:actions.left,
+          actionsRight:actions.right, titleHeight:title.height, titleWidth:title.width,
+          viewport:document.documentElement.clientWidth}
+      })
+      assert.ok(layout.height <= 120, 'compact header at '+width)
+      assert.ok(layout.logoRight <= layout.actionsLeft, 'logo does not overlap actions at '+width)
+      assert.ok(layout.actionsRight <= layout.viewport, 'actions stay inside viewport at '+width)
+      assert.ok(layout.titleHeight <= 50 && layout.titleWidth >= 100, 'readable header title at '+width)
+    }
+    await page.setViewportSize({width:320,height:740})
     await page.locator('#admin-account-link').click()
     await page.getByText(email,{exact:true}).waitFor()
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320)
@@ -210,7 +228,7 @@ try {
     assert.equal(new URL(page.url()).hash,'')
     await page.getByLabel('Новый пароль',{exact:true}).fill(password)
     await page.getByLabel('Повторите пароль').fill(password)
-    await page.getByLabel('Показать пароли').check()
+    await page.locator('[data-password-toggle][aria-controls="auth-password-1"]').click()
     assert.equal(await page.getByLabel('Новый пароль',{exact:true}).getAttribute('type'),'text')
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320)
     await page.getByRole('button',{name:'Сохранить пароль'}).click()
