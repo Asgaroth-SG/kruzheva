@@ -172,7 +172,7 @@ test('Зритель оформляет и отменяет электронно
     await page.getByLabel('Фамилия', { exact: true }).fill('Иванова')
     await page.getByLabel('Имя', { exact: true }).fill('Анна')
     await page.getByLabel('Номер телефона', { exact: true }).fill('+7 900 123-45-67')
-    await page.getByLabel('Электронная почта', { exact: true }).fill(email)
+    await page.locator('#guest-form').getByLabel('Электронная почта', { exact: true }).fill(email)
     const policy = page.locator('#guest-form .legal-form-note a')
     await expect(policy).toBeVisible()
     await expect(policy).toHaveAttribute('href','/privacy')
@@ -190,7 +190,7 @@ test('Зритель оформляет и отменяет электронно
 
   await test.step('Подтвердить почту и открыть выданное приглашение', async () => {
     await page.getByRole('textbox', { name: 'Код из письма', exact: true }).fill(mail.codes[0].code)
-    await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click()
+    await page.getByRole('button', { name: 'Подтвердить электронную почту', exact: true }).click()
     await expect(page.locator('#ticket-heading')).toBeVisible()
     await expect(page.locator('#seat-invitation-list > li')).toHaveCount(1)
     expect(mail.tickets.map(message => message.email)).toEqual([email])
@@ -270,14 +270,14 @@ test('Зритель видит повторную отправку и прин�
     await page.getByLabel('Фамилия', { exact: true }).fill('Иванова')
     await page.getByLabel('Имя', { exact: true }).fill('Анна')
     await page.getByLabel('Номер телефона', { exact: true }).fill('+7 900 123-45-67')
-    await page.getByLabel('Электронная почта', { exact: true }).fill(recipient)
+    await page.locator('#guest-form').getByLabel('Электронная почта', { exact: true }).fill(recipient)
     await page.locator('#guest-consent').check()
     await formReady
     await page.getByRole('button', { name: 'Получить код', exact: true }).click()
     const code = page.getByRole('textbox', { name: 'Код из письма', exact: true })
     await expect(code).toBeVisible()
     await code.fill(mail.codes.find(message => message.email === recipient).code)
-    await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click()
+    await page.getByRole('button', { name: 'Подтвердить электронную почту', exact: true }).click()
     await expect(page.locator('#ticket-mail-status')).toContainText('Отправляем письмо с приглашениями')
     await expect(page.locator('#seat-invitation-list > li')).toHaveCount(1)
     const bookingId = mail.tickets.find(message => message.email === recipient).entries[0].record.bookingId
@@ -333,7 +333,7 @@ test('После подтверждения почты виден весь сп�
     const code = page.getByRole('textbox', { name: 'Код из письма', exact: true })
     await expect(code).toBeVisible()
     await code.fill(mail.codes.find(message => message.email === recipient).code)
-    await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click()
+    await page.getByRole('button', { name: 'Подтвердить электронную почту', exact: true }).click()
     const results = page.locator('#saved-tickets-list')
     await expect(results.locator('.saved-ticket')).toHaveCount(43)
     await expect(results.getByText('Зритель 43', { exact: true })).toBeVisible()
@@ -990,7 +990,7 @@ test('Зритель оформляет и открывает приглашен
     await expect(target).toBeFocused({ timeout: 500 })
   }
   const type = async (label, value) => {
-    const input = page.getByLabel(label, { exact: true })
+    const input = page.locator('#guest-form').getByLabel(label, { exact: true })
     await tabTo(input)
     await page.keyboard.insertText(value)
     await expect(input).toHaveValue(value)
@@ -1124,7 +1124,7 @@ test('QR оставшегося места совпадает после час�
   await expect(code).toBeVisible()
   expect(mail.codes.filter(entry => entry.email === recipient).length).toBe(priorCodeCount + 1)
   await code.fill(mailCode())
-  await page.getByRole('button', { name: 'Подтвердить почту', exact: true }).click()
+  await page.getByRole('button', { name: 'Подтвердить электронную почту', exact: true }).click()
   const results = page.locator('#saved-tickets-list')
   await expect(results.locator('.saved-ticket')).toHaveCount(1)
   await expect(results).toContainText('место 5')

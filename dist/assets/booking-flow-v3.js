@@ -2,7 +2,7 @@ import { showFormValidation, systemCopy, systemMessage, systemMessageFromText } 
 import { openLocalInvitation } from "./invitation-navigation.js?v=manage-booking";
 import { invitationSeatLabel, seatInvitations } from "./seat-invitation.js?v=stable-seat-number";
 import { seatLabel, seatLocation } from "./seat-label.js";
-import { setupInvitationEmail } from "./invitation-email.js?v=mail-01";
+import { setupInvitationEmail } from "./invitation-email.js?v=ux-copy-4";
 import { watchEventStatus } from "./event-status.js";
 import { I as findPublishedEvent, j as refreshServerSeats } from "./demo-events-flow-v3.js";
 

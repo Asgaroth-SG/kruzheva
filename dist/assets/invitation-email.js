@@ -162,7 +162,7 @@ export function setupInvitationEmail(eventId) {
 
   function showCode() {
     setHeading('Введите код из письма', recovery ? 'ВОССТАНОВЛЕНИЕ ПРИГЛАШЕНИЙ'
-      : continueCancellation ? cancellationLabel() : 'Подтверждение почты', 'keypad');
+      : continueCancellation ? cancellationLabel() : 'Подтверждение электронной почты', 'keypad');
     recipientLine.firstChild.textContent = checkout && !(active.codeMailAccepted ?? active.codeSent) ? 'Электронная почта: ' : 'Код отправлен на ';
     recipient.textContent = active.email;
     addressForm.hidden = true;
@@ -352,7 +352,7 @@ export function setupInvitationEmail(eventId) {
     addressForm.hidden = codeForm.hidden = true;
     if (result.emailSent) {
       setHeading(single ? 'Приглашение отправлено на почту' : 'Приглашения отправлены на почту',
-        'Подтверждение почты', 'check');
+        'Подтверждение электронной почты', 'check');
       systemMessage(status, 'success', 'Почта подтверждена', 'Если письма нет во «Входящих», проверьте папку «Спам».');
     } else {
       setHeading('Почта подтверждена', 'Электронная почта', 'mail');

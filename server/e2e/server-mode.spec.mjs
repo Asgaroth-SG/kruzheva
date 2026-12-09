@@ -79,7 +79,7 @@ for (const [description, marker, apiResponse, demo] of [
         const note = page.locator('#guest-form .form-note')
         const local = description === 'Локальное демо'
         await expect(note).toHaveText(local ? 'Демо-приглашение сформируется в вашем браузере.'
-          : 'После оформления здесь можно будет открыть и скачать приглашения.')
+          : 'После оформления вы сможете открыть и скачать приглашения.')
       }
     }
   })

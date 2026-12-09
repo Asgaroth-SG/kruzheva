@@ -981,7 +981,7 @@ export const server = createServer(async (req, res) => {
           const sentAt = Date.now()
           const updated = db.prepare('UPDATE invitation_email_checks SET email=?,code_hash=?,code_expires_at=?,attempts=0,resend_after=?,send_lease=0 WHERE reservation_id=? AND send_lease=?')
             .run(address, digest, sentAt + 600000, sentAt + 60000, bookingId, lease)
-          if (!updated.changes) return fail(res, 409, 'Состояние подтверждения изменилось. Откройте окно ещё раз.')
+          if (!updated.changes) return fail(res, 409, 'Не удалось продолжить подтверждение. Откройте окно ещё раз.')
           return send(res, 200, { ok: true, retryAfter: 60 })
         } catch (error) {
           logMailFailure('invitation_verification', error, correlationId)
