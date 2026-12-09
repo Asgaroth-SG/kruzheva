@@ -36,3 +36,6 @@ dist/assets/**
 
 !server/personal-data-erasure.mjs
 !server/erasure-cli.mjs
+
+!server/organizer-erasure.mjs
+!server/organizer-erasure-cli.mjs

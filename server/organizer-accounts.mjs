@@ -59,6 +59,9 @@ export function createOrganizerStore(db, { origin, now = Date.now, consents = cr
     CREATE INDEX IF NOT EXISTS organizer_sessions_account ON organizer_sessions(account_id);
     CREATE INDEX IF NOT EXISTS organizer_sessions_expiry ON organizer_sessions(expires);
   `)
+  if (!db.prepare('PRAGMA table_info(organizer_accounts)').all().some(column => column.name === 'revoked_at')) {
+    db.exec('ALTER TABLE organizer_accounts ADD COLUMN revoked_at INTEGER')
+  }
   const tx = fn => {
     db.exec('BEGIN IMMEDIATE')
     try { const result = fn(); db.exec('COMMIT'); return result }
@@ -134,7 +137,7 @@ export function createOrganizerStore(db, { origin, now = Date.now, consents = cr
         }
         if (!account) throw new AccountError(404, 'Учётная запись не найдена.')
         if (command === 'revoke') {
-          db.prepare("UPDATE organizer_accounts SET status='revoked',version=version+1,password_salt=NULL,password_hash=NULL WHERE id=?").run(account.id)
+          db.prepare("UPDATE organizer_accounts SET status='revoked',revoked_at=COALESCE(revoked_at,?),version=version+1,password_salt=NULL,password_hash=NULL WHERE id=?").run(now(),account.id)
           clearSessions(account.id); invalidate(account.id)
           return null
         }
@@ -143,7 +146,7 @@ export function createOrganizerStore(db, { origin, now = Date.now, consents = cr
             throw new AccountError(409, 'Аккаунт не заблокирован.')
           clearSessions(account.id)
           invalidate(account.id)
-          db.prepare("UPDATE organizer_accounts SET status='pending',version=version+1,password_salt=NULL,password_hash=NULL WHERE id=?").run(account.id)
+          db.prepare("UPDATE organizer_accounts SET status='pending',revoked_at=NULL,version=version+1,password_salt=NULL,password_hash=NULL WHERE id=?").run(account.id)
           account = byId(account.id)
         }
         const purpose = command === 'reset' ? 'reset' : 'invite'

@@ -8,6 +8,7 @@ CREATE TABLE reservations(id TEXT PRIMARY KEY,event_id TEXT,value TEXT);
 CREATE TABLE pending_invitations(id TEXT PRIMARY KEY,expires_at INTEGER,issued INTEGER);
 CREATE TABLE personal_data_consents(purpose TEXT,reference_id TEXT);
 CREATE TABLE rate_limits(at INTEGER);
+CREATE TABLE organizer_accounts(id TEXT PRIMARY KEY,status TEXT,revoked_at INTEGER);
 `)
 for (const table of ['ticket_links','booking_links','cancellation_mail_jobs','checkout_mail_jobs','invitation_email_checks','recovery_challenges','seat_holds']) db.exec('CREATE TABLE '+table+'(reservation_id TEXT,expires_at INTEGER)')
 initRetention(db)
@@ -29,10 +30,10 @@ db.prepare('INSERT INTO pending_invitations VALUES (?,?,0)').run('expired',now-8
 db.prepare('INSERT INTO pending_invitations VALUES (?,?,0)').run('active',now-1000)
 db.prepare('INSERT INTO personal_data_consents VALUES (?,?)').run('viewer','expired')
 const opts={now,timeZone:'UTC'}
-assert.deepEqual(runRetention(db,opts),{pending:1,reservations:1,invitations:2,events:1})
+assert.deepEqual(runRetention(db,opts),{pending:1,reservations:1,invitations:2,events:1,revokedOrganizers:0,undatedOrganizers:0})
 assert.equal(db.prepare('SELECT count(*) n FROM reservations').get().n,5)
 assert.equal(db.prepare('SELECT count(*) n FROM personal_data_retention_runs').get().n,0)
-assert.deepEqual(runRetention(db,{...opts,apply:true}),{pending:1,reservations:1,invitations:2,events:1})
+assert.deepEqual(runRetention(db,{...opts,apply:true}),{pending:1,reservations:1,invitations:2,events:1,revokedOrganizers:0,undatedOrganizers:0})
 assert.deepEqual(db.prepare('SELECT id FROM reservations ORDER BY id').all().map(r=>r.id),['draft','future','recent','unknown'])
 assert.equal(db.prepare("SELECT count(*) n FROM ticket_links WHERE reservation_id='old'").get().n,0)
 assert.equal(db.prepare("SELECT count(*) n FROM personal_data_consents WHERE reference_id IN ('old','expired')").get().n,0)

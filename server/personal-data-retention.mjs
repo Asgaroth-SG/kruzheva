@@ -1,6 +1,8 @@
 import { getEventTiming } from '../dist/assets/event-status.js'
+import { initOrganizerErasure, sweepRevokedOrganizers } from './organizer-erasure.mjs'
 const day = 86400000
 export function initRetention(db) {
+  initOrganizerErasure(db)
   db.exec(`
     CREATE TABLE IF NOT EXISTS personal_data_retention_runs (
       id INTEGER PRIMARY KEY, completed_at INTEGER NOT NULL,
@@ -68,6 +70,7 @@ export function runRetention(db, { timeZone, now = Date.now(), apply = false } =
         'INSERT INTO personal_data_retention_runs(completed_at,pending_count,reservation_count,invitation_count) VALUES (?,?,?,?)'
       ).run(now,counts.pending,counts.reservations,counts.invitations)
     }
+    Object.assign(counts,sweepRevokedOrganizers(db,{now,apply}))
     db.exec(apply ? 'COMMIT' : 'ROLLBACK')
     return counts
   } catch (error) { db.exec('ROLLBACK'); throw error }

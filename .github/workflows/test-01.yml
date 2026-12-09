@@ -33,6 +33,7 @@ jobs:
           - mail-policy
           - mail-restart
           - organizer-account
+          - organizer-erasure
           - personal-data-consents
           - personal-data-retention
           - personal-data-erasure
