@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="./assets/saved-tickets.css?v=12">
 <link rel="stylesheet" href="./assets/system-messages.css?v=event-loading">
 <link rel="stylesheet" href="./assets/interface.css?v=1">
-<link rel="stylesheet" href="./assets/invitation-flow-ui.css?v=finished-notice">
+<link rel="stylesheet" href="./assets/invitation-flow-ui.css?v=privacy-note-1">
 <link rel="stylesheet" href="./assets/public-skeleton.css?v=1">
   <link rel="stylesheet" href="./assets/mobile-responsive.css?v=mobile-polish-1">
 </head>
@@ -130,7 +130,8 @@
       <label for="guest-phone">Номер телефона</label><input id="guest-phone" name="phone" type="tel" autocomplete="tel" maxlength="35" placeholder="+7 (___) ___-__-__" required>
       <label for="guest-email">Адрес почты</label><input id="guest-email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="Адрес почты" required>
       <div class="bot-trap" aria-hidden="true"><label for="guest-website">Сайт</label><input id="guest-website" name="website" tabindex="-1" autocomplete="off"></div>
-      <label class="consent-field"><input id="guest-consent" name="consent" type="checkbox" required><span>Даю <a href="/consent" target="_blank" rel="noopener noreferrer">согласие на обработку персональных данных</a> для оформления приглашения.</span></label><p class="legal-form-note"><a href="/privacy" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a></p>
+      <label class="consent-field"><input id="guest-consent" name="consent" type="checkbox" required><span>Даю <a href="/consent" target="_blank" rel="noopener noreferrer">согласие на обработку персональных данных</a> для оформления приглашения.</span></label>
+      <p class="legal-form-note"><a href="/privacy" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных <span aria-hidden="true">↗</span></a></p>
       <p class="form-note">После оформления здесь можно будет открыть и скачать приглашения.</p>
       <p id="booking-error" role="alert"></p>
       </div><div class="guest-form-footer"><button class="gold-button checkout" type="submit" disabled>Оформить приглашения</button></div>

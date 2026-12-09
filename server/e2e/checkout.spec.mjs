@@ -173,6 +173,11 @@ test('Зритель оформляет и отменяет электронно
     await page.getByLabel('Имя', { exact: true }).fill('Анна')
     await page.getByLabel('Номер телефона', { exact: true }).fill('+7 900 123-45-67')
     await page.getByLabel('Адрес почты', { exact: true }).fill(email)
+    const policy = page.locator('#guest-form .legal-form-note a')
+    await expect(policy).toBeVisible()
+    await expect(policy).toHaveAttribute('href','/privacy')
+    await expect(policy).toHaveAttribute('target','_blank')
+    await expect(page.locator('#guest-consent')).not.toBeChecked()
     await page.locator('#guest-consent').check()
     await formReady
     await page.getByRole('button', { name: 'Продолжить', exact: true }).click()
