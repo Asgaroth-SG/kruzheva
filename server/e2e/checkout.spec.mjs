@@ -1350,3 +1350,21 @@ test('Заголовок на главной и в предпросмотре с
     change.run(previous)
   }
 })
+
+ test('Все документы читаемы на узких и широких экранах', async ({page}) => {
+  for (const width of [320,390,1280]) {
+    await page.setViewportSize({width,height:900})
+    for (const slug of ['privacy','consent','consent-support','organizer-privacy','organizer-consent']) {
+      await page.goto(origin+'/'+slug+'.html')
+      await expect(page.locator('.legal-document h1')).toBeVisible()
+      await expect(page.locator('.legal-revision')).toBeHidden()
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+      await expect(page.locator('.legal-related a[href="/'+slug+'"]')).toHaveCount(0)
+      if (['privacy','consent','consent-support'].includes(slug)) {
+        await expect(page.locator('.legal-toc')).toBeVisible()
+        await page.locator('.legal-toc a').first().click()
+        await expect(page.locator('#section-1')).toBeVisible()
+      }
+    }
+  }
+})
