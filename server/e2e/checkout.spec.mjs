@@ -109,6 +109,10 @@ test('Импорт JSON показывает изменения до запис�
   const workspace = JSON.parse(original.value)
   workspace.events[0].title = 'Концерт из проверенного JSON'
   const backup = { format: 'kruzheva-backup-v1', workspace, bookings: {}, blocks: {} }
+  const staleId = 'import-stale-checkout'
+  database.prepare('INSERT INTO pending_invitations (id,token_hash,event_id,layout,hold_token,expires_at,value,issued) VALUES (?,?,?,?,?,?,?,1)')
+    .run(staleId,'synthetic-hash',eventId,'layout','hold',Date.now()-1,JSON.stringify({email:'synthetic@example.test',places:[]}))
+  const pendingExists = () => Boolean(database.prepare('SELECT 1 FROM pending_invitations WHERE id=?').get(staleId))
   const file = (data) => ({ name: 'test-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) })
   try {
     await page.setViewportSize({ width: 320, height: 740 })
@@ -140,7 +144,9 @@ test('Импорт JSON показывает изменения до запис�
     await dialog.getByRole('button', { name: 'Импортировать JSON' }).click()
     await expect.poll(() => state().revision).toBe(original.revision + 1)
     expect(JSON.parse(state().value).events[0].title).toBe('Концерт из проверенного JSON')
+    expect(pendingExists()).toBe(false)
   } finally {
+    database.prepare('DELETE FROM pending_invitations WHERE id=?').run(staleId)
     database.prepare('UPDATE workspace SET value=?,revision=? WHERE id=1').run(original.value, original.revision)
   }
 })

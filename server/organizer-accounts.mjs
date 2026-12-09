@@ -208,7 +208,7 @@ export function createOrganizerStore(db, { origin, now = Date.now, consents = cr
       if (!timingSafeEqual(digest, active ? account.password_hash : dummyHash) || !active) return null
       return tx(() => {
         const fresh = byId(account.id)
-        if (fresh.status !== 'active' || fresh.version !== account.version) return null
+        if (fresh?.status !== 'active' || fresh.version !== account.version) return null
         prune(); logout(previous)
         const token = secret()
         db.prepare('INSERT INTO organizer_sessions(digest,account_id,version,expires) VALUES (?,?,?,?)')

@@ -82,3 +82,5 @@ body.organizer-auth { margin: 0; min-height: 100dvh; display: grid; place-items:
 .auth-consent { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; line-height: 1.5; margin: 0 0 16px; }
 .auth-consent input { flex: 0 0 auto; margin-top: 3px; }
 .auth-consent a { color: inherit; text-decoration: underline; }
+
+.auth-consent[hidden] { display: none; }
