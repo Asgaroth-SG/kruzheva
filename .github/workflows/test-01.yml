@@ -35,6 +35,7 @@ jobs:
           - organizer-account
           - personal-data-consents
           - personal-data-retention
+          - personal-data-erasure
           - recovery
     defaults:
       run:

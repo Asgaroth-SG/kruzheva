@@ -33,3 +33,6 @@ dist/assets/**
 
 !server/personal-data-retention.mjs
 !server/retention-cli.mjs
+
+!server/personal-data-erasure.mjs
+!server/erasure-cli.mjs
