@@ -72,7 +72,7 @@ export function organizerHttp({ accounts, mode, body, send, fail, requestIp, lim
       const data = await json(req)
       limits(path.endsWith('/finish') ? 'finish' : 'link', [['ip', requestIp(req), 24]])
       if (path.endsWith('/link')) return send(res, 200, accounts.linkDetails(data.token, token))
-      const result = await accounts.finishLink(data.token, token, data.password, data.confirmation)
+      const result = await accounts.finishLink(data.token, token, data.password, data.confirmation, data.consent, data.consentVersion)
       return send(res, 200, result, result.purpose === 'email' ? expired() : {})
     }
     const current = accounts.session(token)

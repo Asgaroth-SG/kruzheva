@@ -1,5 +1,6 @@
 import { createOrganizerStore, AccountError, organizerOrigin } from './organizer-accounts.mjs'
 import { organizerHttp } from './organizer-http.mjs'
+import { createConsentStore } from './personal-data-consents.mjs'
 import { createServer } from 'node:http'
 import { clientAddressResolver } from './client-address.mjs'
 import sharp from 'sharp'
@@ -97,7 +98,8 @@ for (const column of ['resend_after', 'send_lease']) {
 if (!db.prepare('PRAGMA table_info(ticket_links)').all().some(column => column.name === 'seat_id')) {
   db.exec('ALTER TABLE ticket_links ADD COLUMN seat_id TEXT')
 }
-const organizerAccounts = createOrganizerStore(db, { origin: siteOrigin })
+const consents = createConsentStore(db)
+const organizerAccounts = createOrganizerStore(db, { origin: siteOrigin, consents })
 const adminAuth = organizerHttp({ accounts: organizerAccounts, mode: authMode, body, send: (...args) => send(...args),
   fail: (...args) => fail(...args), requestIp: req => requestIp(req), limited, previousLegacyToken: sessionToken,
   retireLegacy: token => { if (token) sessions.delete(token) }, sendLink: sendOrganizerLinkMail,
@@ -746,13 +748,13 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/support' && req.method === 'POST') {
       if (!mailEnabled) return fail(res, 503, 'Отправка сообщений временно недоступна. Попробуйте позже или откройте страницу «Контакты».')
       const ip = requestIp(req)
-      const { name, email, message, page, trap, consent } = (await body(req, smallBodyLimit)) || {}
+      const { name, email, message, page, trap, consent, consentVersion } = (await body(req, smallBodyLimit)) || {}
       if (trap) return send(res, 200, { ok: true })
       const cleanName = typeof name === 'string' ? name.trim() : ''
       const cleanEmail = normalizeMailbox(email)
       const cleanMessage = typeof message === 'string' ? message.trim() : ''
       const cleanPage = typeof page === 'string' ? page.slice(0, 300) : ''
-      if (consent !== true || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || !cleanEmail || cleanMessage.length < 1 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
+      if (!consents.accepts('support', consent, consentVersion) || cleanName.length < 2 || cleanName.length > 80 || /[\r\n]/.test(cleanName) || !cleanEmail || cleanMessage.length < 1 || cleanMessage.length > 2000) return fail(res, 400, 'Проверьте имя, адрес электронной почты, текст сообщения и согласие.')
       const retryAfter = transaction(() => consumeMailQuotas([
         ['support-ip', ip, 3, 1800000],
         ['support-address', cleanEmail, 3, 1800000],
@@ -760,6 +762,7 @@ export const server = createServer(async (req, res) => {
       ]))
       if (retryAfter) return mailThrottled(res, retryAfter, 'Слишком много сообщений.')
       const reference = `KR-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(5).toString('hex').toUpperCase()}`
+      consents.record('support', reference)
       try {
         await sendSupportMail({ name: cleanName, email: cleanEmail, message: cleanMessage, page: cleanPage, reference })
       } catch (error) {
@@ -824,7 +827,7 @@ export const server = createServer(async (req, res) => {
     }
     if (path === '/api/bookings' && req.method === 'POST') {
       const ip = requestIp(req)
-      const { eventId, layout, ticket, trap, consent } = await body(req, 16_384)
+      const { eventId, layout, ticket, trap, consent, consentVersion } = await body(req, 16_384)
       const isAdmin = authenticated(req) && consent !== true
       const namePart = (value, optional = false) => typeof value === 'string' && (optional && !value || /^[\p{L}][\p{L} '-]{1,49}$/u.test(value))
       const hasIdentity = namePart(ticket?.lastName) && namePart(ticket?.firstName) && namePart(ticket?.middleName, true)
@@ -833,7 +836,7 @@ export const server = createServer(async (req, res) => {
       const email = normalizeMailbox(ticket?.email)
       if (isAdmin && hasIdentity && ticket.email && !email) return fail(res, 400, 'Проверьте адрес электронной почты.')
       const validContact = /^\+?[0-9 ()-]{10,35}$/.test(phone) && /^\d{10,15}$/.test(phone.replace(/\D/g, '')) && Boolean(email)
-      if ((!isAdmin && (consent !== true || !hasIdentity || !validContact)) || trap || !ticket || typeof ticket.id !== 'string' || !/^[A-Za-z0-9_-]{10,64}$/.test(ticket.id) || !/^[\p{L} .'-]{2,160}$/u.test(guest || '') || !Array.isArray(ticket.places) || ticket.places.length < 1 || ticket.places.length > 4) return fail(res, 400, 'Проверьте данные приглашения и согласие.')
+      if ((!isAdmin && (!consents.accepts('viewer', consent, consentVersion) || !hasIdentity || !validContact)) || trap || !ticket || typeof ticket.id !== 'string' || !/^[A-Za-z0-9_-]{10,64}$/.test(ticket.id) || !/^[\p{L} .'-]{2,160}$/u.test(guest || '') || !Array.isArray(ticket.places) || ticket.places.length < 1 || ticket.places.length > 4) return fail(res, 400, 'Проверьте данные приглашения и согласие.')
       const verificationToken = ticket.emailVerificationToken
       if (!isAdmin) {
         if (bookingClosesAt(publishedEvent(eventId)) <= Date.now()) {
@@ -858,6 +861,7 @@ export const server = createServer(async (req, res) => {
           const record = { id, guest, lastName, firstName, middleName, phone, email, places: seats.map(seat => valid.get(seat)) }
           db.prepare('INSERT INTO pending_invitations (id,token_hash,event_id,layout,hold_token,expires_at,value) VALUES (?,?,?,?,?,?,?)')
             .run(id, hash, eventId, layout, hold.token, hold.expiresAt, JSON.stringify(record))
+          consents.record('viewer', id)
           return { result: 'created' }
         })
         return send(res, 200, started.result === 'created' ? await sendPendingCode(id, verificationToken, ip, correlationId) : started)
