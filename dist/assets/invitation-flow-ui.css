@@ -188,3 +188,6 @@
 }
 #guest-form .legal-form-note a:hover { color: #493562; }
 #guest-form .legal-form-note a:focus-visible { outline: 2px solid #79549e; outline-offset: 3px; border-radius: 2px; }
+
+/* Separate the mail status from the invitation download controls. */
+#booking-dialog #ticket-mail-status:not([hidden]) + .ticket-seat-actions { margin-block-start: 12px; }

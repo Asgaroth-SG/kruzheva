@@ -283,7 +283,9 @@ test('Зритель видит повторную отправку и прин�
     const bookingId = mail.tickets.find(message => message.email === recipient).entries[0].record.bookingId
     mail.failFor = undefined
     database.prepare('UPDATE checkout_mail_jobs SET next_at=0 WHERE reservation_id=?').run(bookingId)
-    await expect(page.locator('#ticket-mail-status')).toContainText('Почтовый сервер принял письмо', { timeout: 9000 })
+    await expect(page.locator('#ticket-mail-status')).toContainText('Приглашения отправлены на почту', { timeout: 9000 })
+    await expect(page.locator('#ticket-mail-status')).toContainText('Если письмо не пришло, проверьте папку «Спам».')
+    await expect(page.locator('#ticket-mail-status + .ticket-seat-actions')).toHaveCSS('margin-top', '12px')
     expect(mail.tickets.filter(message => message.email === recipient)).toHaveLength(2)
     await page.locator('.close-dialog').click()
     await page.locator('#open-saved-tickets').click()
