@@ -593,6 +593,36 @@ for (const width of [320, 360, 390]) {
   })
 }
 
+test('Архивная статистика доступна в кабинете и обновляется отдельно от бронирований', async ({ page }) => {
+  const prior = database.prepare('SELECT * FROM archived_event_totals WHERE event_id=?').get(eventId)
+  const write = database.prepare('INSERT OR REPLACE INTO archived_event_totals VALUES (?,?,?)')
+  try {
+    write.run(eventId,3,7)
+    const publicResponse = await page.request.get(origin + '/api/public')
+    expect(await publicResponse.json()).not.toHaveProperty('archivedEventTotals')
+    expect((await page.request.get(origin + '/api/admin/state')).status()).toBe(401)
+    await page.setViewportSize({width:320,height:844})
+    await page.goto(origin + '/admin.html')
+    await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
+    await page.getByRole('button',{name:'Войти',exact:true}).click()
+    await expect(page.locator('#overview-archive')).toBeVisible()
+    await expect(page.locator('#overview-archive-bookings')).toHaveText('3')
+    await expect(page.locator('#overview-archive-invitations')).toHaveText('7')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    const response = await page.request.get(origin + '/api/admin/state')
+    expect((await response.json()).archivedEventTotals[eventId]).toEqual({reservations:3,invitations:7})
+    write.run(eventId,4,9)
+    await expect(page.locator('#overview-archive-invitations')).toHaveText('9',{timeout:20000})
+    database.prepare('DELETE FROM archived_event_totals WHERE event_id=?').run(eventId)
+    await page.reload()
+    await expect(page.locator('#admin-logout')).toBeVisible()
+    await expect(page.locator('#overview-archive')).toBeHidden()
+  } finally {
+    database.prepare('DELETE FROM archived_event_totals WHERE event_id=?').run(eventId)
+    if(prior) write.run(prior.event_id,prior.reservation_count,prior.invitation_count)
+  }
+})
+
 test('Политика ресурсов разрешает штатные страницы и предпросмотры', async ({ page }) => {
   const violations = []
   await page.exposeFunction('recordPolicyViolation', violation => { violations.push(violation) })

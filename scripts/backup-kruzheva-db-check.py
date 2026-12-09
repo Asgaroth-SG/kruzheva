@@ -28,6 +28,10 @@ with tempfile.TemporaryDirectory(prefix="kruzheva-db-check-") as directory:
             CREATE TABLE workspace (note TEXT);
             CREATE TABLE reservations (note TEXT);
             CREATE TABLE blocks (note TEXT);
+            CREATE TABLE archived_event_totals (event_id TEXT PRIMARY KEY, reservation_count INTEGER, invitation_count INTEGER);
+            CREATE TABLE personal_data_retention_runs (id INTEGER PRIMARY KEY, completed_at INTEGER, pending_count INTEGER, reservation_count INTEGER, invitation_count INTEGER);
+            INSERT INTO archived_event_totals VALUES ('synthetic-concert', 3, 7);
+            INSERT INTO personal_data_retention_runs VALUES (1, 1800000000000, 2, 3, 7);
             INSERT INTO workspace VALUES ('committed');
         """)
         live.execute("BEGIN IMMEDIATE")
@@ -38,6 +42,8 @@ with tempfile.TemporaryDirectory(prefix="kruzheva-db-check-") as directory:
             assert backup.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
             assert backup.execute("PRAGMA journal_mode").fetchone() == ("delete",)
             assert backup.execute("SELECT note FROM workspace").fetchall() == [("committed",)]
+            assert backup.execute("SELECT * FROM archived_event_totals").fetchall() == [("synthetic-concert", 3, 7)]
+            assert backup.execute("SELECT * FROM personal_data_retention_runs").fetchall() == [(1, 1800000000000, 2, 3, 7)]
         assert stat.S_IMODE(target.stat().st_mode) == 0o600
         stored = target.read_bytes()
         run(source, target, ok=False)
