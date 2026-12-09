@@ -349,6 +349,7 @@ form.addEventListener('submit', async event => {
         name: form.elements.namedItem("name").value, email: form.elements.namedItem("email").value,
         message: form.elements.namedItem("message").value, trap: form.elements.namedItem("website").value,
         consent: form.elements.namedItem("consent").checked,
+        consentVersion: "1.0",
         page: location.pathname + location.search,
       }),
     })

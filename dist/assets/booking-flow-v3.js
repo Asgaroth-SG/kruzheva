@@ -946,7 +946,7 @@ ot.addEventListener("submit",async t=>{if(t.preventDefault(),U.disabled||booking
       const { id, lastName, firstName, middleName, phone, email } = g;
       const ticket = { id, lastName, firstName, middleName, phone, email, emailVerificationToken: token,
         places: g.places.map(place => ({ id: place.id })) };
-      const data = await checkoutRequest("/api/bookings", { eventId: a.id, layout, ticket, consent: g.consent });
+      const data = await checkoutRequest("/api/bookings", { eventId: a.id, layout, ticket, consent: g.consent, consentVersion: '1.0' });
       if (["pending", "saved", "expired", "closed"].includes(data.result)) {
         showCheckout(data, access);
       } else {
