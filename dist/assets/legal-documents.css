@@ -1,0 +1,10 @@
+/* Readable, printable legal documents; shared by the five legal pages. */
+.legal-document { max-width: 860px; width: calc(100% - 32px); margin-inline: auto; padding-block: 36px 64px; overflow-wrap: anywhere; }
+.legal-document h1 { font-size: clamp(1.55rem, 3.6vw, 2.4rem); line-height: 1.25; margin: 0 0 12px; }
+.legal-document .legal-revision { color: #666174; font-size: .875rem; margin-bottom: 28px; }
+.legal-document h2 { font-size: 1.15rem; line-height: 1.4; margin-block: 28px 10px; }
+.legal-document p { font-size: 1rem; line-height: 1.7; margin-block: 0 14px; }
+.legal-document a { text-decoration: underline; text-underline-offset: .15em; }
+.legal-related { display: flex; flex-wrap: wrap; gap: 12px 20px; border-top: 1px solid #dcd7e4; padding-top: 20px; margin-top: 32px; font-size: .875rem; }
+@media (max-width: 480px) { .legal-document { padding-block: 24px 40px; } .legal-related { flex-direction: column; } }
+@media print { .page-header, .legal-related, .support-chat, [class^="support-chat"] { display: none !important; } .legal-document { width: auto; max-width: none; padding: 0; color: #000; } .legal-document h2 { break-after: avoid; } .legal-document p { orphans: 3; widows: 3; } }

@@ -75,3 +75,12 @@ body.organizer-auth { margin: 0; min-height: 100dvh; display: grid; place-items:
 .organizer-auth .auth-email-note { margin: 0 0 16px; font-size: 13px; color: #68677b; }
 .organizer-auth .auth-cancel { display: block; width: 100%; min-height: 40px; margin-top: 6px; border: 0; background: transparent; color: #514b67; font-size: 14px; font-weight: 650; border-radius: 8px; }
 .organizer-auth .auth-cancel:hover { background: #f7f5fa; }
+
+.auth-legal-links { margin: 16px 0 0; color: #605b71; font-size: 12px; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
+.auth-legal-links a { color: inherit; text-decoration: underline; text-underline-offset: .12em; }
+
+.auth-consent { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; line-height: 1.5; margin: 0 0 16px; }
+.auth-consent input { flex: 0 0 auto; margin-top: 3px; }
+.auth-consent a { color: inherit; text-decoration: underline; }
+
+.auth-consent[hidden] { display: none; }

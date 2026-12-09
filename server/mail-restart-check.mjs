@@ -102,7 +102,7 @@ if (process.argv[2] === '--fixture') {
     const id = randomBytes(8).toString('hex')
     const email = id + '@example.test'
     const token = randomBytes(32).toString('hex')
-    return { eventId, layout, consent: true, ticket: { id, email, emailVerificationToken: token,
+    return { eventId, layout, consent: true, consentVersion: '1.0', ticket: { id, email, emailVerificationToken: token,
       lastName: 'Иванова', firstName: 'Анна', middleName: '', phone: '+7 900 123-45-67', places: [{ id: seat }] } }
   }
   const start = record => post('/api/bookings', record)

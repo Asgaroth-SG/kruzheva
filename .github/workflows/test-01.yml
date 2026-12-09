@@ -2,9 +2,9 @@ name: TEST-01 · Проверки Кружев
 
 on:
   push:
-    branches: [release-preparation]
+    branches: [release-preparation, personal-data-compliance]
   pull_request:
-    branches: [release-preparation]
+    branches: [release-preparation, personal-data-compliance]
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,10 @@ jobs:
           - mail-policy
           - mail-restart
           - organizer-account
+          - organizer-erasure
+          - personal-data-consents
+          - personal-data-retention
+          - personal-data-erasure
           - recovery
     defaults:
       run:

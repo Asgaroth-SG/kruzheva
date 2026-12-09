@@ -109,6 +109,10 @@ test('Импорт JSON показывает изменения до запис�
   const workspace = JSON.parse(original.value)
   workspace.events[0].title = 'Концерт из проверенного JSON'
   const backup = { format: 'kruzheva-backup-v1', workspace, bookings: {}, blocks: {} }
+  const staleId = 'import-stale-checkout'
+  database.prepare('INSERT INTO pending_invitations (id,token_hash,event_id,layout,hold_token,expires_at,value,issued) VALUES (?,?,?,?,?,?,?,1)')
+    .run(staleId,'synthetic-hash',eventId,'layout','hold',Date.now()-1,JSON.stringify({email:'synthetic@example.test',places:[]}))
+  const pendingExists = () => Boolean(database.prepare('SELECT 1 FROM pending_invitations WHERE id=?').get(staleId))
   const file = (data) => ({ name: 'test-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) })
   try {
     await page.setViewportSize({ width: 320, height: 740 })
@@ -140,7 +144,9 @@ test('Импорт JSON показывает изменения до запис�
     await dialog.getByRole('button', { name: 'Импортировать JSON' }).click()
     await expect.poll(() => state().revision).toBe(original.revision + 1)
     expect(JSON.parse(state().value).events[0].title).toBe('Концерт из проверенного JSON')
+    expect(pendingExists()).toBe(false)
   } finally {
+    database.prepare('DELETE FROM pending_invitations WHERE id=?').run(staleId)
     database.prepare('UPDATE workspace SET value=?,revision=? WHERE id=1').run(original.value, original.revision)
   }
 })
@@ -167,6 +173,11 @@ test('Зритель оформляет и отменяет электронно
     await page.getByLabel('Имя', { exact: true }).fill('Анна')
     await page.getByLabel('Номер телефона', { exact: true }).fill('+7 900 123-45-67')
     await page.getByLabel('Адрес почты', { exact: true }).fill(email)
+    const policy = page.locator('#guest-form .legal-form-note a')
+    await expect(policy).toBeVisible()
+    await expect(policy).toHaveAttribute('href','/privacy')
+    await expect(policy).toHaveAttribute('target','_blank')
+    await expect(page.locator('#guest-consent')).not.toBeChecked()
     await page.locator('#guest-consent').check()
     await formReady
     await page.getByRole('button', { name: 'Продолжить', exact: true }).click()
@@ -272,7 +283,9 @@ test('Зритель видит повторную отправку и прин�
     const bookingId = mail.tickets.find(message => message.email === recipient).entries[0].record.bookingId
     mail.failFor = undefined
     database.prepare('UPDATE checkout_mail_jobs SET next_at=0 WHERE reservation_id=?').run(bookingId)
-    await expect(page.locator('#ticket-mail-status')).toContainText('Почтовый сервер принял письмо', { timeout: 9000 })
+    await expect(page.locator('#ticket-mail-status')).toContainText('Приглашения отправлены на почту', { timeout: 9000 })
+    await expect(page.locator('#ticket-mail-status')).toContainText('Если письмо не пришло, проверьте папку «Спам».')
+    await expect(page.locator('#ticket-mail-status + .ticket-seat-actions')).toHaveCSS('margin-top', '12px')
     expect(mail.tickets.filter(message => message.email === recipient)).toHaveLength(2)
     await page.locator('.close-dialog').click()
     await page.locator('#open-saved-tickets').click()
@@ -578,7 +591,7 @@ for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 844 })
     const withinViewport = async () => await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
     await page.goto(origin + '/privacy.html')
-    await expect(page.getByRole('heading', { name: 'Политика конфиденциальности' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Политика обработки персональных данных', exact: true })).toBeVisible()
     expect(await withinViewport(), 'privacy page overflow').toBe(true)
     await page.goto(origin + '/admin.html')
     await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
@@ -592,6 +605,36 @@ for (const width of [320, 360, 390]) {
     }
   })
 }
+
+test('Архивная статистика доступна в кабинете и обновляется отдельно от бронирований', async ({ page }) => {
+  const prior = database.prepare('SELECT * FROM archived_event_totals WHERE event_id=?').get(eventId)
+  const write = database.prepare('INSERT OR REPLACE INTO archived_event_totals VALUES (?,?,?)')
+  try {
+    write.run(eventId,3,7)
+    const publicResponse = await page.request.get(origin + '/api/public')
+    expect(await publicResponse.json()).not.toHaveProperty('archivedEventTotals')
+    expect((await page.request.get(origin + '/api/admin/state')).status()).toBe(401)
+    await page.setViewportSize({width:320,height:844})
+    await page.goto(origin + '/admin.html')
+    await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
+    await page.getByRole('button',{name:'Войти',exact:true}).click()
+    await expect(page.locator('#overview-archive')).toBeVisible()
+    await expect(page.locator('#overview-archive-bookings')).toHaveText('3')
+    await expect(page.locator('#overview-archive-invitations')).toHaveText('7')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    const response = await page.request.get(origin + '/api/admin/state')
+    expect((await response.json()).archivedEventTotals[eventId]).toEqual({reservations:3,invitations:7})
+    write.run(eventId,4,9)
+    await expect(page.locator('#overview-archive-invitations')).toHaveText('9',{timeout:20000})
+    database.prepare('DELETE FROM archived_event_totals WHERE event_id=?').run(eventId)
+    await page.reload()
+    await expect(page.locator('#admin-logout')).toBeVisible()
+    await expect(page.locator('#overview-archive')).toBeHidden()
+  } finally {
+    database.prepare('DELETE FROM archived_event_totals WHERE event_id=?').run(eventId)
+    if(prior) write.run(prior.event_id,prior.reservation_count,prior.invitation_count)
+  }
+})
 
 test('Политика ресурсов разрешает штатные страницы и предпросмотры', async ({ page }) => {
   const violations = []
@@ -1041,7 +1084,7 @@ test('QR оставшегося места совпадает после час�
   const ticket = { id: 'stable-seat-fixture', email: recipient, emailVerificationToken: 'b'.repeat(64),
     lastName: 'Тестова', firstName: 'Анна', middleName: '', phone: '+79001234567',
     places: seatIds.map(id => ({ id })) }
-  const order = await post('/api/bookings', { eventId, layout, ticket, consent: true })
+  const order = await post('/api/bookings', { eventId, layout, ticket, consent: true, consentVersion: '1.0' })
   expect((await order.json()).result).toBe('pending')
   const mailCode = () => mail.codes.findLast(entry => entry.email === recipient)?.code
   expect(mailCode()).toMatch(/^\d{6}$/)

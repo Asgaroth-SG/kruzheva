@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { normalizeMailbox } from './mailbox.mjs'
+import { createConsentStore } from './personal-data-consents.mjs'
 
 const derive = promisify(scrypt)
 const opts = { N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024 }
@@ -34,7 +35,7 @@ export function organizerOrigin(value) {
     throw new AccountError(500, 'SITE_ORIGIN должен быть точным HTTPS-адресом сайта.')
   return value
 }
-export function createOrganizerStore(db, { origin, now = Date.now } = {}) {
+export function createOrganizerStore(db, { origin, now = Date.now, consents = createConsentStore(db, { now }) } = {}) {
   origin = organizerOrigin(origin)
   db.exec(`
     CREATE TABLE IF NOT EXISTS organizer_accounts (
@@ -58,6 +59,9 @@ export function createOrganizerStore(db, { origin, now = Date.now } = {}) {
     CREATE INDEX IF NOT EXISTS organizer_sessions_account ON organizer_sessions(account_id);
     CREATE INDEX IF NOT EXISTS organizer_sessions_expiry ON organizer_sessions(expires);
   `)
+  if (!db.prepare('PRAGMA table_info(organizer_accounts)').all().some(column => column.name === 'revoked_at')) {
+    db.exec('ALTER TABLE organizer_accounts ADD COLUMN revoked_at INTEGER')
+  }
   const tx = fn => {
     db.exec('BEGIN IMMEDIATE')
     try { const result = fn(); db.exec('COMMIT'); return result }
@@ -133,7 +137,7 @@ export function createOrganizerStore(db, { origin, now = Date.now } = {}) {
         }
         if (!account) throw new AccountError(404, 'Учётная запись не найдена.')
         if (command === 'revoke') {
-          db.prepare("UPDATE organizer_accounts SET status='revoked',version=version+1,password_salt=NULL,password_hash=NULL WHERE id=?").run(account.id)
+          db.prepare("UPDATE organizer_accounts SET status='revoked',revoked_at=COALESCE(revoked_at,?),version=version+1,password_salt=NULL,password_hash=NULL WHERE id=?").run(now(),account.id)
           clearSessions(account.id); invalidate(account.id)
           return null
         }
@@ -142,7 +146,7 @@ export function createOrganizerStore(db, { origin, now = Date.now } = {}) {
             throw new AccountError(409, 'Аккаунт не заблокирован.')
           clearSessions(account.id)
           invalidate(account.id)
-          db.prepare("UPDATE organizer_accounts SET status='pending',version=version+1,password_salt=NULL,password_hash=NULL WHERE id=?").run(account.id)
+          db.prepare("UPDATE organizer_accounts SET status='pending',revoked_at=NULL,version=version+1,password_salt=NULL,password_hash=NULL WHERE id=?").run(account.id)
           account = byId(account.id)
         }
         const purpose = command === 'reset' ? 'reset' : 'invite'
@@ -170,8 +174,10 @@ export function createOrganizerStore(db, { origin, now = Date.now } = {}) {
       const { row, account } = readLink(token, currentToken)
       return { purpose: row.purpose, email: row.new_email || account.email }
     },
-    async finishLink(token, currentToken, password, confirmation) {
+    async finishLink(token, currentToken, password, confirmation, accepted, version) {
       const { row: before } = readLink(token, currentToken)
+      if (before.purpose === 'invite' && !consents.accepts('organizer', accepted, version))
+        throw new AccountError(400, 'Подтвердите согласие на обработку персональных данных. При необходимости обновите страницу.')
       let salt, digest
       if (before.purpose !== 'email') {
         if (!acceptablePassword(password) || password !== confirmation)
@@ -188,6 +194,7 @@ export function createOrganizerStore(db, { origin, now = Date.now } = {}) {
           db.prepare("UPDATE organizer_accounts SET status='active',password_salt=?,password_hash=?,version=version+1 WHERE id=?")
             .run(salt, digest, account.id)
         }
+        if (row.purpose === 'invite') consents.record('organizer', account.id)
         db.prepare('UPDATE organizer_tokens SET used=? WHERE digest=?').run(now(), row.digest)
         clearSessions(account.id); invalidate(account.id)
         return { purpose: row.purpose }
@@ -201,7 +208,7 @@ export function createOrganizerStore(db, { origin, now = Date.now } = {}) {
       if (!timingSafeEqual(digest, active ? account.password_hash : dummyHash) || !active) return null
       return tx(() => {
         const fresh = byId(account.id)
-        if (fresh.status !== 'active' || fresh.version !== account.version) return null
+        if (fresh?.status !== 'active' || fresh.version !== account.version) return null
         prune(); logout(previous)
         const token = secret()
         db.prepare('INSERT INTO organizer_sessions(digest,account_id,version,expires) VALUES (?,?,?,?)')

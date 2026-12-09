@@ -126,7 +126,7 @@ test('Письмо с приглашениями и отмена после во
     const ticket = { id: randomBytes(12).toString('hex'), email: mailAddress,
       emailVerificationToken: randomBytes(32).toString('hex'), lastName: 'Тестова', firstName: 'Анна', middleName: '',
       phone: '+79001234567', places: seatIds.map(id => ({ id })) }
-    const checkout = await post('/api/bookings', { eventId, consent: true, ticket,
+    const checkout = await post('/api/bookings', { eventId, consent: true, consentVersion: '1.0', ticket,
       layout: JSON.stringify(['restore-hall', [['P', 'Партер', [1, 4, false]]]]) })
     expect((await checkout.json()).result).toBe('pending')
     await expect.poll(() => messages.length).toBe(1)

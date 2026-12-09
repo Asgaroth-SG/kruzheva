@@ -25,3 +25,17 @@ dist/assets/**
 !server/organizer-accounts.mjs
 !server/organizer-http.mjs
 !server/admin-cli.mjs
+
+!server/personal-data-consents.mjs
+!dist/consent.html
+!dist/consent-support.html
+!dist/organizer-consent.html
+
+!server/personal-data-retention.mjs
+!server/retention-cli.mjs
+
+!server/personal-data-erasure.mjs
+!server/erasure-cli.mjs
+
+!server/organizer-erasure.mjs
+!server/organizer-erasure-cli.mjs

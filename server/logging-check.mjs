@@ -154,7 +154,7 @@ if (process.argv[2] !== 'fixture') {
     })
   }
   const recover = (email, ip) => send('/api/tickets/recovery', { eventId: 'concert', email }, ip)
-  const supportPayload = { consent: true, name: secrets.name, email: secrets.email, message: secrets.support, page: '/?token=' + secrets.url }
+  const supportPayload = { consent: true, consentVersion: '1.0', name: secrets.name, email: secrets.email, message: secrets.support, page: '/?token=' + secrets.url }
   try {
     for (const address of [secrets.email, 'empty-mail03@example.test']) {
       const result = await recover(address)

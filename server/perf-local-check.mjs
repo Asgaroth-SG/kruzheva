@@ -157,7 +157,7 @@ async function checkCheckout(origin, exchange, stage) {
     id, emailVerificationToken: token, email, firstName: 'Тестовый', lastName: 'Зритель',
     middleName: '', phone: '+70000000001', places: seats.map(id => ({ id })),
   }
-  const pending = await post('/api/bookings', { eventId: fixtureEvent, layout, ticket, consent: true })
+  const pending = await post('/api/bookings', { eventId: fixtureEvent, layout, ticket, consent: true, consentVersion: '1.0' })
   assert.equal(pending.result, 'pending')
   const { code } = await exchange({ codeFor: email })
   assert.match(code, /^\d{6}$/)

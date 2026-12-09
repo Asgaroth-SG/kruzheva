@@ -15,6 +15,7 @@ services:
     environment:
       PORT: "3000"
       DB_PATH: /data/kruzheva.sqlite
+      PERSONAL_DATA_RETENTION: ${PERSONAL_DATA_RETENTION:-off}
       CADDY_CLIENT_IP_PROXY: ${CADDY_CLIENT_IP_PROXY-caddy}
       SITE_ORIGIN: ${SITE_ORIGIN:?Set the public HTTPS origin in .env}
       ORGANIZER_AUTH_MODE: ${ORGANIZER_AUTH_MODE:-legacy}

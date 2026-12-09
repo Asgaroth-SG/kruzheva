@@ -92,9 +92,14 @@ async function start() {
         el('password-fields').hidden = true
         for (const input of el('password-fields').querySelectorAll('input')) input.disabled = true
       } else if (detail.purpose === 'reset') document.querySelector('h1').textContent = 'Установить новый пароль'
+      const consent = el('organizer-consent-checkbox')
+      const invite = detail.purpose === 'invite'
+      consent.disabled = !invite
+      consent.required = invite
+      el('organizer-consent-field').hidden = !invite
       form.hidden = false
       wire(form, async values => {
-        await request('finish', { ...values, token })
+        await request('finish', { ...values, token, consent: invite && consent.checked, consentVersion: invite ? '1.0' : undefined })
         form.reset()
         resetPasswordVisibility(form)
         form.hidden = true

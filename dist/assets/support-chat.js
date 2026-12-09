@@ -29,7 +29,8 @@ root.innerHTML = `
         <label>Ваше имя<input name="name" autocomplete="name" minlength="2" maxlength="80" required></label>
         <label>Электронная почта<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
         <label>Сообщение<textarea name="message" maxlength="2000" required placeholder="Опишите вопрос. Не указывайте пароль и данные банковской карты."></textarea></label>
-        <label class="support-chat-consent"><input name="consent" type="checkbox" required><span>Согласен на обработку данных для ответа на обращение. <a href="./privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a></span></label>
+        <label class="support-chat-consent"><input name="consent" type="checkbox" required><span>Даю <a href="/consent-support" target="_blank" rel="noopener noreferrer">согласие на обработку персональных данных</a> для ответа на обращение.</span></label>
+        <p class="support-chat-legal"><a href="/privacy" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a></p>
         <div class="support-chat-trap" aria-hidden="true"><label>Сайт<input name="website" tabindex="-1" autocomplete="off"></label></div>
         <p class="support-chat-status" role="status"></p>
         <button type="submit">Отправить сообщение</button>
@@ -348,6 +349,7 @@ form.addEventListener('submit', async event => {
         name: form.elements.namedItem("name").value, email: form.elements.namedItem("email").value,
         message: form.elements.namedItem("message").value, trap: form.elements.namedItem("website").value,
         consent: form.elements.namedItem("consent").checked,
+        consentVersion: "1.0",
         page: location.pathname + location.search,
       }),
     })

@@ -138,7 +138,7 @@ function renderCheckoutMail(status, delivery, sent) {
   if (delivery === "pending") {
     systemMessage(status, "info", "Отправляем письмо с приглашениями", "Приглашения уже доступны здесь. Если почтовый сервер не примет письмо, мы попробуем ещё раз.");
   } else if (delivery === "accepted" || sent === true) {
-    systemMessage(status, "success", "Почтовый сервер принял письмо", "Проверьте входящие и папку «Спам». Приглашения также доступны в разделе «Мои приглашения» на этом устройстве.");
+    systemMessage(status, "success", "Приглашения отправлены на почту", "Если письмо не пришло, проверьте папку «Спам». Вы также можете открыть приглашения в разделе «Мои приглашения».");
   } else if (delivery === "failed" || (sent === false && A())) {
     systemMessage(status, "warning", "Не удалось подтвердить отправку письма", "Приглашения доступны здесь. Чтобы запросить их повторно, в разделе «Мои приглашения» выберите «Найти приглашения по почте».");
   } else {
@@ -946,7 +946,7 @@ ot.addEventListener("submit",async t=>{if(t.preventDefault(),U.disabled||booking
       const { id, lastName, firstName, middleName, phone, email } = g;
       const ticket = { id, lastName, firstName, middleName, phone, email, emailVerificationToken: token,
         places: g.places.map(place => ({ id: place.id })) };
-      const data = await checkoutRequest("/api/bookings", { eventId: a.id, layout, ticket, consent: g.consent });
+      const data = await checkoutRequest("/api/bookings", { eventId: a.id, layout, ticket, consent: g.consent, consentVersion: '1.0' });
       if (["pending", "saved", "expired", "closed"].includes(data.result)) {
         showCheckout(data, access);
       } else {
