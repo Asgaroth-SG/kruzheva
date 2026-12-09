@@ -166,7 +166,7 @@ test('Зритель оформляет и отменяет электронно
     expect(beforeBooking).not.toContain('/assets/invitation-pdf.js')
     expect(beforeBooking).not.toContain('/assets/browser-BeMEBtOm.js')
     await seat.click()
-    await page.getByRole('button', { name: 'Получить приглашение', exact: true }).click()
+    await page.getByRole('button', { name: 'Оформить приглашение', exact: true }).click()
     // Mirror the form's minimum time before accepting a visitor's submission.
     const formReady = delay(1250)
     await page.getByLabel('Фамилия', { exact: true }).fill('Иванова')
@@ -265,7 +265,7 @@ test('Зритель видит повторную отправку и прин�
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
     await page.goto(origin + '/hall.html?event=' + eventId)
     await page.locator('button[data-seat="P-1-2"]').click()
-    await page.getByRole('button', { name: 'Получить приглашение', exact: true }).click()
+    await page.getByRole('button', { name: 'Оформить приглашение', exact: true }).click()
     const formReady = delay(1250)
     await page.getByLabel('Фамилия', { exact: true }).fill('Иванова')
     await page.getByLabel('Имя', { exact: true }).fill('Анна')
@@ -1058,7 +1058,7 @@ test('Зритель оформляет и открывает приглашен
 
 test('Схема объясняет лимит четырёх мест за одно оформление', { tag: '@cross-browser' }, async ({ page }) => {
   await page.goto(origin + '/hall.html?event=' + eventId)
-  await expect(page.getByText('За раз можно выбрать до четырёх мест.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Можно выбрать до четырёх мест за один раз.', { exact: true })).toBeVisible()
   const available = page.locator('#seat-plan button.seat:not([disabled])')
   await expect(available.nth(4)).toBeEnabled()
   for (let index = 0; index < 5; index++) await available.nth(index).click()
@@ -1066,7 +1066,7 @@ test('Схема объясняет лимит четырёх мест за од
   await expect(page.locator('#cart-count')).toHaveText('Выбрано 4 из 4 мест')
   const warning = page.locator('#toast')
   await expect(warning).toHaveClass(/\bvisible\b/)
-  await expect(warning.locator('.system-message-title')).toHaveText('За раз можно выбрать до четырёх мест')
+  await expect(warning.locator('.system-message-title')).toHaveText('Можно выбрать до четырёх мест за один раз')
 })
 
 test('QR оставшегося места совпадает после частичной отмены и восстановления', async ({ context, page }) => {

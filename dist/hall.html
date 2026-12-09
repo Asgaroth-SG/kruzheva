@@ -10,9 +10,9 @@
   <script type="module" crossorigin src="./assets/modulepreload-polyfill-B5Qt9EMX.js"></script>
   <script type="module" crossorigin src="./assets/ui-CaFGTS1W.js"></script>
   <script type="module" crossorigin src="./assets/demo-events-flow-v3.js"></script>
-  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=mail-notice-1"></script>
+  <script type="module" crossorigin src="./assets/main-flow-v3.js?v=ux-copy-2"></script>
   <link rel="modulepreload" crossorigin href="./assets/demo-hall-flow-v3.js?v=perf-snapshot">
-  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=mail-notice-1">
+  <link rel="modulepreload" crossorigin href="./assets/booking-flow-v3.js?v=ux-copy-2">
   <link rel="stylesheet" crossorigin href="./assets/index-DOgCy9oc.css">
   <link rel="stylesheet" crossorigin href="./assets/600-DlkEpjBe.css">
   <link rel="stylesheet" crossorigin href="./assets/latin-400-CZaoA-K1.css">
@@ -53,7 +53,7 @@
     <p id="demo-event-meta"></p>
   </div>
   <section class="hall" id="hall" aria-labelledby="hall-title" hidden><div class="shell">
-    <div id="hall-heading" class="section-heading reveal"><span class="eyebrow"><i data-icon="spark"></i> Схема зала</span><h1 id="hall-title" tabindex="-1">Выберите места</h1><p>За раз можно выбрать до четырёх мест.</p></div>
+    <div id="hall-heading" class="section-heading reveal"><span class="eyebrow"><i data-icon="spark"></i> Схема зала</span><h1 id="hall-title" tabindex="-1">Выберите места</h1><p>Можно выбрать до четырёх мест за один раз.</p></div>
     <div id="booking-unavailable" class="system-message" data-system-kind="warning" hidden>
       <span class="system-message-icon" aria-hidden="true">!</span>
       <div class="system-message-content">
@@ -78,12 +78,12 @@
           <button type="button" aria-describedby="legend-free"><i class="seat-key" aria-hidden="true"></i> Свободные места</button>
           <button type="button" aria-describedby="legend-occupied"><i class="seat-key occupied" aria-hidden="true"></i> Занятые места</button>
           <button type="button" aria-describedby="legend-blocked"><i class="seat-key blocked" aria-hidden="true"></i> Недоступные места</button>
-          <button type="button" id="held-seat-legend" aria-describedby="legend-held" hidden><i class="seat-key seat-on-hold" aria-hidden="true"></i> Временно занято</button>
-          <button type="button" aria-describedby="legend-chosen"><i class="seat-key chosen" aria-hidden="true"></i> Ваш выбор</button>
+          <button type="button" id="held-seat-legend" aria-describedby="legend-held" hidden><i class="seat-key seat-on-hold" aria-hidden="true"></i> Временно занятые места</button>
+          <button type="button" aria-describedby="legend-chosen"><i class="seat-key chosen" aria-hidden="true"></i> Выбранные места</button>
         </div>
         <div class="map-controls">
           <div class="map-view-controls">
-            <button class="quiet-button" id="hall-overview" type="button" aria-pressed="false">Обзор всего зала</button>
+            <button class="quiet-button" id="hall-overview" type="button" aria-pressed="false">Показать весь зал</button>
             <div id="sector-filter" class="sector-filter" aria-label="Секторы зала" hidden></div>
           </div>
           <div class="zoom" role="group" aria-label="Масштаб схемы">
@@ -97,12 +97,12 @@
         <p class="map-hint" id="seat-pan-help">Прокрутите схему, чтобы увидеть другие места.</p>
       </div>
       <aside class="cart glass" id="cart" aria-label="Выбранные места">
-        <div class="cart-header flex items-center justify-between"><h3><i data-icon="ticket"></i> Ваши места</h3><span id="cart-count" role="status">Выбрано 0 из 4 мест</span><button id="mobile-cart-toggle" type="button" aria-expanded="false" aria-controls="seat-list" aria-label="Показать выбранные места">⌃</button></div>
-        <p id="empty-cart">Нажмите на свободное кресло на схеме.</p>
+        <div class="cart-header flex items-center justify-between"><h3><i data-icon="ticket"></i> Выбранные места</h3><span id="cart-count" role="status">Выбрано 0 из 4 мест</span><button id="mobile-cart-toggle" type="button" aria-expanded="false" aria-controls="seat-list" aria-label="Показать выбранные места">⌃</button></div>
+        <p id="empty-cart">Выберите свободное место на схеме.</p>
         <ul id="seat-list"></ul>
         <div class="cart-total flex items-center justify-between"><span>Вход по приглашениям</span><strong>Бесплатно</strong></div>
         <div class="cart-actions">
-          <button class="gold-button checkout" id="checkout" type="button" disabled>Получить приглашение</button>
+          <button class="gold-button checkout" id="checkout" type="button" disabled>Оформить приглашение</button>
           <button class="quiet-button saved-tickets-button" id="open-saved-tickets" type="button" disabled>Мои приглашения</button>
         </div>
       </aside>
