@@ -30,3 +30,6 @@ dist/assets/**
 !dist/consent.html
 !dist/consent-support.html
 !dist/organizer-consent.html
+
+!server/personal-data-retention.mjs
+!server/retention-cli.mjs

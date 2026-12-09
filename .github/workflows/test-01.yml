@@ -34,6 +34,7 @@ jobs:
           - mail-restart
           - organizer-account
           - personal-data-consents
+          - personal-data-retention
           - recovery
     defaults:
       run:

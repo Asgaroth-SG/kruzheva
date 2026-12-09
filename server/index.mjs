@@ -1,6 +1,7 @@
 import { createOrganizerStore, AccountError, organizerOrigin } from './organizer-accounts.mjs'
 import { organizerHttp } from './organizer-http.mjs'
 import { createConsentStore } from './personal-data-consents.mjs'
+import { initRetention, runRetention } from './personal-data-retention.mjs'
 import { createServer } from 'node:http'
 import { clientAddressResolver } from './client-address.mjs'
 import sharp from 'sharp'
@@ -99,6 +100,7 @@ if (!db.prepare('PRAGMA table_info(ticket_links)').all().some(column => column.n
   db.exec('ALTER TABLE ticket_links ADD COLUMN seat_id TEXT')
 }
 const consents = createConsentStore(db)
+initRetention(db)
 const organizerAccounts = createOrganizerStore(db, { origin: siteOrigin, consents })
 const adminAuth = organizerHttp({ accounts: organizerAccounts, mode: authMode, body, send: (...args) => send(...args),
   fail: (...args) => fail(...args), requestIp: req => requestIp(req), limited, previousLegacyToken: sessionToken,
@@ -851,7 +853,7 @@ export const server = createServer(async (req, res) => {
         const started = transaction(() => {
           const previous = pendingById(id)
           if (previous) return previous.token_hash === hash ? pendingState(previous) : { result: 'taken' }
-          db.prepare('DELETE FROM pending_invitations WHERE expires_at<?').run(Date.now() - 86400000)
+          // Expired checkout cleanup is handled by the retention sweep.
           if (consumeRateLimit('booking', ip, 8, 600000)) return { result: 'limit' }
           if (db.prepare('SELECT 1 FROM reservations WHERE id=?').get(id)) return { result: 'taken' }
           const seats = ticket.places.map(place => place?.id)
@@ -1328,6 +1330,16 @@ const sessionSweep = setInterval(() => {
   try { organizerAccounts.prune() } catch (error) { logRequestFailure(error, randomUUID()) }
 }, 60_000)
 sessionSweep.unref()
+if (process.env.PERSONAL_DATA_RETENTION === 'apply') {
+  const sweep = () => {
+    try { runRetention(db, { timeZone: eventTimeZone, apply: true }) }
+    catch (error) { logRequestFailure(error, randomUUID()) }
+  }
+  const retentionTimer = setInterval(sweep, 60 * 60_000)
+  retentionTimer.unref()
+  server.once('close', () => clearInterval(retentionTimer))
+  sweep()
+}
 server.once('close', () => clearInterval(sessionSweep))
 if (proxyAddress.enabled) {
   const refresh = () => { void proxyAddress.refresh() }
