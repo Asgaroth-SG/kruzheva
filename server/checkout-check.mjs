@@ -80,7 +80,7 @@ const layout = JSON.stringify([venue.id, venue.sections.map(section =>
 
 function booking(ids, email) {
   return {
-    eventId: event.id, layout, consent: true,
+    eventId: event.id, layout, consent: true, consentVersion: '1.0',
     ticket: { id: randomBytes(8).toString('hex'), emailVerificationToken: randomBytes(32).toString('hex'),
       lastName: 'Иванова', firstName: 'Анна', middleName: '', phone: '+7 900 123-45-67', email,
       places: ids.map(id => ({ id })) },

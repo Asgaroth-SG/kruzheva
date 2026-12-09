@@ -112,7 +112,7 @@ try {
   }
   const route = path => '/api/organizer/'+path
   const details = (token,cookie) => call(route('link'),{token},cookie)
-  const finish = (token,pass=password,cookie,port) => call(route('finish'),{token,password:pass,confirmation:pass},cookie,{},port)
+  const finish = (token,pass=password,cookie,port) => call(route('finish'),{token,password:pass,confirmation:pass,consent:true,consentVersion:'1.0'},cookie,{},port)
   const login = (account=email,pass=password,cookie) => call('/api/login',{email:account,password:pass},cookie)
   const latest = async offset => {
     const mail = await until(() => inbox[offset])
@@ -150,11 +150,14 @@ try {
   const setup=await latest(2)
   assert.equal((await fetch(setup.link)).status,200) // scanner GET is harmless
   assert.equal((await details(setup.token)).status,200)
+  assert.equal((await call(route('finish'),{token:setup.token,password,confirmation:password})).status,400)
+  assert.equal((await call(route('finish'),{token:setup.token,password,confirmation:password,consent:true,consentVersion:'old'})).status,400)
   assert.equal((await finish(setup.token,'short')).status,400)
   const otherWorker=await launch('migrate')
   const parallel=await Promise.all([finish(setup.token),finish(setup.token,password,undefined,otherWorker.port)])
   await stop(otherWorker)
   assert.deepEqual(parallel.map(result=>result.status).sort(),[200,410])
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM personal_data_consents WHERE purpose='organizer'").get().n,1)
   assert.equal((await details(setup.token)).body.state,'used')
   const wrong=await login(email,'wrong'), missing=await login('unknown@example.test','wrong')
   assert.equal(wrong.status,401); assert.deepEqual(wrong.body,missing.body)

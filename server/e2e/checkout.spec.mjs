@@ -1041,7 +1041,7 @@ test('QR оставшегося места совпадает после час�
   const ticket = { id: 'stable-seat-fixture', email: recipient, emailVerificationToken: 'b'.repeat(64),
     lastName: 'Тестова', firstName: 'Анна', middleName: '', phone: '+79001234567',
     places: seatIds.map(id => ({ id })) }
-  const order = await post('/api/bookings', { eventId, layout, ticket, consent: true })
+  const order = await post('/api/bookings', { eventId, layout, ticket, consent: true, consentVersion: '1.0' })
   expect((await order.json()).result).toBe('pending')
   const mailCode = () => mail.codes.findLast(entry => entry.email === recipient)?.code
   expect(mailCode()).toMatch(/^\d{6}$/)

@@ -57,7 +57,7 @@ async function until(predicate) {
   }
   assert.fail('Timed out waiting for the local queue')
 }
-const support = value => post('/api/support', { name: 'Анна', email: value, message: 'Тест сообщения', consent: true })
+const support = value => post('/api/support', { name: 'Анна', email: value, message: 'Тест сообщения', consent: true, consentVersion: '1.0' })
 const cancel = (bookingId, address) => post('/api/bookings/cancellation-email', { eventId, bookingId, email: address })
 const recovery = address => post('/api/tickets/recovery', { eventId, email: address })
 const size = () => database.prepare('SELECT count(*) AS n FROM cancellation_mail_jobs').get().n

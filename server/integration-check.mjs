@@ -79,7 +79,7 @@ const venue = workspace.venues[0]
 const layout = JSON.stringify([venue.id, venue.sections.map((section) => [section.key, section.name, section.rowLayout || [section.rows, section.width, section.aisle]])])
 const place1 = { id: 'P-1-1', section: 'Партер', row: 1, number: 1 }
 const place2 = { id: 'P-1-2', section: 'Партер', row: 1, number: 2 }
-const booking = { eventId: event.id, layout, consent: true, ticket: { id: 'A1B2C3D4E5F60708', guest: 'Иванова Анна Сергеевна', lastName: 'Иванова', firstName: 'Анна', middleName: 'Сергеевна', phone: '+7 900 123-45-67', email: 'anna@example.ru', places: [place1] } }
+const booking = { eventId: event.id, layout, consent: true, consentVersion: '1.0', ticket: { id: 'A1B2C3D4E5F60708', guest: 'Иванова Анна Сергеевна', lastName: 'Иванова', firstName: 'Анна', middleName: 'Сергеевна', phone: '+7 900 123-45-67', email: 'anna@example.ru', places: [place1] } }
 assert.equal((await request('/api/bookings', 'POST', { ...booking, consent: false })).status, 400)
 assert.equal((await request('/api/bookings', 'POST', { ...booking, ticket: { ...booking.ticket, email: '' } })).status, 400)
 assert.equal((await request('/api/bookings', 'POST', { ...booking, ticket: { ...booking.ticket, id: 'A'.repeat(1000) } })).status, 400)

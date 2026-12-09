@@ -76,7 +76,7 @@ if (process.argv[2] === 'instance') {
     const key = hall => JSON.stringify([hall.id, hall.sections.map(section => [section.key, section.name, section.rowLayout || [section.rows, section.width, section.aisle]])])
     const hallFrom = (state, id = eventId) => state.workspace.events.find(item => item.id === id).published.venue
     const book = (seat, layout, id = eventId, email = 'viewer@example.test') => ({
-      eventId: id, layout, consent: true,
+      eventId: id, layout, consent: true, consentVersion: '1.0',
       ticket: {
         id: randomBytes(8).toString('hex'), emailVerificationToken: randomBytes(32).toString('hex'),
         lastName: 'Тестов', firstName: 'Зритель', middleName: '', phone: '+70000000001', email,
