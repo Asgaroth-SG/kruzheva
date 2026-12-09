@@ -593,30 +593,6 @@ for (const width of [320, 360, 390]) {
   })
 }
 
-test('Экспорт JSON требует подтверждения и отменяется без скачивания', async ({ page }) => {
-  await page.goto(origin + '/admin.html')
-  await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
-  await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page.locator('#admin-logout')).toBeVisible()
-  let downloads = 0
-  page.on('download', () => downloads++)
-  const dialog = page.locator('#personal-export-dialog')
-  await page.locator('#export-backup').click()
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Отмена', exact: true })).toBeFocused()
-  await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
-  await expect(dialog).not.toBeVisible()
-  expect(downloads).toBe(0)
-  await page.locator('#export-backup').click()
-  await expect(dialog).toBeVisible()
-  const pending = page.waitForEvent('download')
-  await dialog.getByRole('button', { name: 'Скачать файл', exact: true }).click()
-  const download = await pending
-  expect(download.suggestedFilename()).toMatch(/^kruzheva-export-.*\.json$/)
-  await expect(dialog).not.toBeVisible()
-  expect(downloads).toBe(1)
-})
-
 test('Политика ресурсов разрешает штатные страницы и предпросмотры', async ({ page }) => {
   const violations = []
   await page.exposeFunction('recordPolicyViolation', violation => { violations.push(violation) })

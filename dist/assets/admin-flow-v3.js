@@ -351,18 +351,7 @@ async function downloadEntryList() {
     updateEntryListButton();
   }
 }
-function confirmPersonalExport() {
-  const dialog = a("#personal-export-dialog");
-  if (dialog.open) return Promise.resolve(false);
-  return new Promise(resolve => {
-    dialog.returnValue = "back";
-    dialog.addEventListener("close", () => resolve(dialog.returnValue === "download"), { once: true });
-    dialog.showModal();
-  });
-}
-async function on() {
-  const selected = q.value;
-  if (!await confirmPersonalExport() || q.value !== selected) return;
+function on() {
   const event = g.events.find(item => item.id === q.value);
   if (!event?.published) return;
   const csv = serializeReservationsCsv(event.published.title, Y(event.id));
@@ -376,7 +365,7 @@ async function on() {
 }
 function an(){a("#revision-conflict-select").addEventListener("click",()=>{
   const text=a("#revision-conflict-text");text.focus();text.select();
-});g=ke(),a(".demo-note").textContent=oe()?"Данные хранятся на сервере. Экспорт JSON не сохраняет ссылки из писем. Для полного восстановления используйте архив базы SQLite.":"Демо. Данные хранятся в этом браузере. Для переноса событий, площадок и броней используйте экспорт JSON.";const e=new URLSearchParams(location.search).get("venue"),n=g.venues.find(t=>t.id===e);X(g.events[0].id),re(n||g.venues[0]),te(e?"venues":"overview");for(const t of nt)t.addEventListener("click",()=>{L(""),te(t.dataset.panel)});a("#new-event").addEventListener("click",()=>Je()),a("#export-backup").addEventListener("click",async()=>{if(!await confirmPersonalExport())return;const t={...It(),exportedAt:new Date().toISOString()},o=URL.createObjectURL(new Blob([JSON.stringify(t)],{type:"application/json"})),s=k("a");s.href=o,s.download="kruzheva-export-"+new Date().toISOString().slice(0,10)+".json",s.click(),setTimeout(()=>URL.revokeObjectURL(o),1e3)}),a("#import-backup").addEventListener("change",async ({target})=>{
+});g=ke(),a(".demo-note").textContent=oe()?"Данные хранятся на сервере. Экспорт JSON не сохраняет ссылки из писем. Для полного восстановления используйте архив базы SQLite.":"Демо. Данные хранятся в этом браузере. Для переноса событий, площадок и броней используйте экспорт JSON.";const e=new URLSearchParams(location.search).get("venue"),n=g.venues.find(t=>t.id===e);X(g.events[0].id),re(n||g.venues[0]),te(e?"venues":"overview");for(const t of nt)t.addEventListener("click",()=>{L(""),te(t.dataset.panel)});a("#new-event").addEventListener("click",()=>Je()),a("#export-backup").addEventListener("click",()=>{const t={...It(),exportedAt:new Date().toISOString()},o=URL.createObjectURL(new Blob([JSON.stringify(t)],{type:"application/json"})),s=k("a");s.href=o,s.download="kruzheva-export-"+new Date().toISOString().slice(0,10)+".json",s.click(),setTimeout(()=>URL.revokeObjectURL(o),1e3)}),a("#import-backup").addEventListener("change",async ({target})=>{
   const file=target.files[0];target.value="";
   if(!file || target.disabled) return;
   target.disabled=true;
