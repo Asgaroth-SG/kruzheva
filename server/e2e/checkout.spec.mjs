@@ -578,7 +578,7 @@ for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 844 })
     const withinViewport = async () => await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
     await page.goto(origin + '/privacy.html')
-    await expect(page.getByRole('heading', { name: 'Политика конфиденциальности' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Политика обработки персональных данных', exact: true })).toBeVisible()
     expect(await withinViewport(), 'privacy page overflow').toBe(true)
     await page.goto(origin + '/admin.html')
     await page.locator('#admin-password').fill(process.env.ADMIN_PASSWORD)
