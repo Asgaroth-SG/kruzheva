@@ -736,7 +736,13 @@ function publicState(params) {
     blocks: visibleByEvent('blocks', ({ id, section, row, number }) => ({ id, section, row, number })),
   }
 }
-function adminState() { return { ...readWorkspace(), eventTimeZone, reservations: allByEvent('reservations'), blocks: allByEvent('blocks') } }
+function archivedEventTotals() {
+  const ids = new Set(readWorkspace().workspace.events.map(event => event.id))
+  return Object.fromEntries(db.prepare('SELECT event_id,reservation_count,invitation_count FROM archived_event_totals').all()
+    .filter(row => ids.has(row.event_id))
+    .map(row => [row.event_id,{reservations:row.reservation_count,invitations:row.invitation_count}]))
+}
+function adminState() { return { ...readWorkspace(), eventTimeZone, reservations: allByEvent('reservations'), blocks: allByEvent('blocks'), archivedEventTotals: archivedEventTotals() } }
 
 export const server = createServer(async (req, res) => {
   const correlationId = randomUUID()
@@ -1170,7 +1176,7 @@ export const server = createServer(async (req, res) => {
       }).end(csv)
     }
     if (path === '/api/admin/state' && req.method === 'GET') return send(res, 200, adminState())
-    if (path === '/api/admin/occupancy' && req.method === 'GET') return send(res, 200, { reservations: allByEvent('reservations'), blocks: allByEvent('blocks') })
+    if (path === '/api/admin/occupancy' && req.method === 'GET') return send(res, 200, { reservations: allByEvent('reservations'), blocks: allByEvent('blocks'), archivedEventTotals: archivedEventTotals() })
     if (path === '/api/admin/workspace' && req.method === 'PUT') {
       const data = await body(req, workspaceBodyLimit)
       const current = readWorkspace()
