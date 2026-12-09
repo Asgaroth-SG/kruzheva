@@ -29,6 +29,9 @@ for (const {id} of events) {
 db.prepare('INSERT INTO pending_invitations VALUES (?,?,0)').run('expired',now-86400000)
 db.prepare('INSERT INTO pending_invitations VALUES (?,?,0)').run('active',now-1000)
 db.prepare('INSERT INTO personal_data_consents VALUES (?,?)').run('viewer','expired')
+db.prepare('INSERT INTO pending_invitations VALUES (?,?,1)').run('orphan-issued',now-86400000)
+db.prepare('INSERT INTO personal_data_consents VALUES (?,?)').run('viewer','orphan-issued')
+db.prepare('INSERT INTO pending_invitations VALUES (?,?,1)').run('future',now-86400000)
 const opts={now,timeZone:'UTC'}
 assert.deepEqual(runRetention(db,opts),{pending:1,reservations:1,invitations:2,events:1,revokedOrganizers:0,undatedOrganizers:0})
 assert.equal(db.prepare('SELECT count(*) n FROM reservations').get().n,5)
@@ -39,6 +42,8 @@ assert.equal(db.prepare("SELECT count(*) n FROM ticket_links WHERE reservation_i
 assert.equal(db.prepare("SELECT count(*) n FROM personal_data_consents WHERE reference_id IN ('old','expired')").get().n,0)
 assert.equal(db.prepare('SELECT invitation_count FROM archived_event_totals').get().invitation_count,2)
 assert.equal(db.prepare('SELECT count(*) n FROM pending_invitations').get().n,1)
+assert.equal(db.prepare("SELECT count(*) n FROM personal_data_consents WHERE reference_id='orphan-issued'").get().n,0)
+assert.equal(db.prepare("SELECT count(*) n FROM personal_data_consents WHERE reference_id='future'").get().n,1)
 assert.equal(runRetention(db,{...opts,apply:true}).reservations,0)
 assert.equal(db.prepare('SELECT count(*) n FROM personal_data_retention_runs').get().n,1)
 db.close()

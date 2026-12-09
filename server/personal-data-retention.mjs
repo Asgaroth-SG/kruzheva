@@ -55,7 +55,10 @@ export function runRetention(db, { timeZone, now = Date.now(), apply = false } =
       }
       // Issued checkout rows duplicate reservation PII; expired ones can be removed
       // without changing the saved invitation or its consent evidence.
+      const issuedExpired = db.prepare('SELECT id FROM pending_invitations WHERE issued=1 AND expires_at<=?').all(now-day)
       db.prepare('DELETE FROM pending_invitations WHERE issued=1 AND expires_at<=?').run(now-day)
+      for (const row of issuedExpired)
+        db.prepare("DELETE FROM personal_data_consents WHERE purpose='viewer' AND reference_id=? AND NOT EXISTS (SELECT 1 FROM reservations WHERE id=?)").run(row.id,row.id)
       for (const table of ['ticket_links','booking_links','invitation_email_checks','recovery_challenges','seat_holds']) {
         db.prepare('DELETE FROM '+table+' WHERE expires_at<=?').run(now)
       }

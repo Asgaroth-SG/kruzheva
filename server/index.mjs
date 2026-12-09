@@ -42,7 +42,7 @@ function pruneSessions(now) {
 mkdirSync(dirname(databasePath), { recursive: true })
 const db = new DatabaseSync(databasePath)
 export { db as database }
-db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;')
+db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON;')
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, event_id TEXT NOT NULL, value TEXT NOT NULL);
@@ -199,6 +199,20 @@ function revokeInvitations(entries) {
     for (const token of new Set(entries.map(entry => entry.manageToken))) removeBooking.run(tokenHash(token))
   })
 }
+// Caller holds the transaction. Only erase dependencies of an existing
+// reservation belonging to the requested event, never a different booking.
+function deleteReservation(eventId, reservationId) {
+  const row = db.prepare('SELECT id FROM reservations WHERE event_id=? AND id=?').get(eventId,reservationId)
+  if (!row) return false
+  for (const table of ['ticket_links','booking_links','cancellation_mail_jobs','checkout_mail_jobs','invitation_email_checks'])
+    db.prepare('DELETE FROM '+table+' WHERE reservation_id=?').run(reservationId)
+  const pending = db.prepare('SELECT hold_token FROM pending_invitations WHERE id=? AND event_id=?').get(reservationId,eventId)
+  if (pending) db.prepare('DELETE FROM seat_holds WHERE event_id=? AND token=?').run(eventId,pending.hold_token)
+  db.prepare('DELETE FROM pending_invitations WHERE id=? AND event_id=?').run(reservationId,eventId)
+  db.prepare("DELETE FROM personal_data_consents WHERE purpose='viewer' AND reference_id=?").run(reservationId)
+  db.prepare('DELETE FROM reservations WHERE id=? AND event_id=?').run(reservationId,eventId)
+  return true
+}
 function manageBooking(access, ids) {
   const event = ticketEvent(access.event_id)
   if (!event) return null
@@ -218,8 +232,7 @@ function manageBooking(access, ids) {
         const remove = db.prepare('DELETE FROM ticket_links WHERE event_id=? AND reservation_id=? AND seat_id=?')
         for (const place of cancelled) remove.run(eventId, reservationId, place.id)
       } else {
-        db.prepare('DELETE FROM reservations WHERE id=? AND event_id=?').run(reservationId, eventId)
-        db.prepare('DELETE FROM ticket_links WHERE event_id=? AND reservation_id=?').run(eventId, reservationId)
+        deleteReservation(eventId, reservationId)
       }
     }
   }
@@ -1261,8 +1274,7 @@ export const server = createServer(async (req, res) => {
     }
     if (path === '/api/admin/bookings' && req.method === 'DELETE') {
       const { eventId, reservationId } = await body(req, smallBodyLimit)
-      db.prepare('DELETE FROM reservations WHERE event_id=? AND id=?').run(eventId, reservationId)
-      db.prepare('DELETE FROM ticket_links WHERE event_id=? AND reservation_id=?').run(eventId, reservationId)
+      transaction(() => deleteReservation(eventId, reservationId))
       return send(res, 200, { ok: true })
     }
     if (path === '/api/admin/import' && req.method === 'POST') {
@@ -1333,7 +1345,15 @@ export const server = createServer(async (req, res) => {
 
 const sessionSweep = setInterval(() => {
   pruneSessions(Date.now())
-  try { organizerAccounts.prune() } catch (error) { logRequestFailure(error, randomUUID()) }
+  try {
+    organizerAccounts.prune()
+    const now = Date.now()
+    transaction(() => {
+      for (const table of ['ticket_links','booking_links','invitation_email_checks','recovery_challenges','seat_holds'])
+        db.prepare('DELETE FROM '+table+' WHERE expires_at<=?').run(now)
+      db.prepare('DELETE FROM rate_limits WHERE at<?').run(now-1800000)
+    })
+  } catch (error) { logRequestFailure(error, randomUUID()) }
 }, 60_000)
 sessionSweep.unref()
 if (process.env.PERSONAL_DATA_RETENTION === 'apply') {
