@@ -203,7 +203,7 @@ test('Зритель оформляет и отменяет электронно
       return pdfTries === 1 ? route.abort('failed') : route.continue()
     })
     await page.locator('#ticket-download-pdf').click()
-    await expect(page.locator('#ticket-save-error')).toContainText('Не удалось подготовить PDF')
+    await expect(page.locator('#ticket-save-error')).toContainText('Не удалось скачать приглашения')
     await page.locator('#ticket-download-pdf').click()
     await expect(page.locator('#ticket-pdf-ready')).toBeVisible({timeout:4000})
     expect(pdfTries).toBe(2)
@@ -284,7 +284,7 @@ test('Зритель видит повторную отправку и прин�
     mail.failFor = undefined
     database.prepare('UPDATE checkout_mail_jobs SET next_at=0 WHERE reservation_id=?').run(bookingId)
     await expect(page.locator('#ticket-mail-status')).toContainText('Приглашения отправлены на почту', { timeout: 9000 })
-    await expect(page.locator('#ticket-mail-status')).toContainText('Если письмо не пришло, проверьте папку «Спам».')
+    await expect(page.locator('#ticket-mail-status')).toContainText('Если письма нет во «Входящих», проверьте папку «Спам».')
     await expect(page.locator('#ticket-mail-status + .ticket-seat-actions')).toHaveCSS('margin-top', '12px')
     expect(mail.tickets.filter(message => message.email === recipient)).toHaveLength(2)
     await page.locator('.close-dialog').click()
@@ -1042,7 +1042,7 @@ test('Зритель оформляет и открывает приглашен
   await page.keyboard.insertText(pin)
   await page.keyboard.press('Enter')
   await expect(page.locator('#ticket-heading')).toBeFocused()
-  await semantics('#ticket-heading', 'heading', /Ваше приглашение оформлено/)
+  await semantics('#ticket-heading', 'heading', /Приглашение оформлено/)
   await expect(page.locator('#seat-invitation-list > li')).toHaveCount(1)
   const open = page.getByRole('button', { name: /^Открыть приглашение: / })
   await tabTo(open)
@@ -1053,7 +1053,7 @@ test('Зритель оформляет и открывает приглашен
   expect((await semantics('#invitation-title', 'heading', /Проверочный концерт/)).focused).toBe(true)
   await semantics('#invitation-qr', 'image', /^QR-код приглашения$/)
   await expect(page.locator('#invitation-code')).toHaveText(/^№ [A-F0-9]+-1$/)
-  await expect(page.getByText('Покажите приглашение на входе', {exact:true})).toBeVisible()
+  await expect(page.getByText('Покажите приглашение на входе с экрана телефона или в распечатанном виде.', {exact:true})).toBeVisible()
 })
 
 test('Схема объясняет лимит четырёх мест за одно оформление', { tag: '@cross-browser' }, async ({ page }) => {

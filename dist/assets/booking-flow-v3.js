@@ -136,9 +136,9 @@ function finishCheckout(data) {
 
 function renderCheckoutMail(status, delivery, sent) {
   if (delivery === "pending") {
-    systemMessage(status, "info", "Отправляем письмо с приглашениями", "Приглашения уже доступны здесь. Если почтовый сервер не примет письмо, мы попробуем ещё раз.");
+    systemMessage(status, "info", "Отправляем письмо с приглашениями", "Вы уже можете открыть и скачать приглашения. Если отправить письмо не удастся, мы попробуем ещё раз.");
   } else if (delivery === "accepted" || sent === true) {
-    systemMessage(status, "success", "Приглашения отправлены на почту", "Если письмо не пришло, проверьте папку «Спам». Вы также можете открыть приглашения в разделе «Мои приглашения».");
+    systemMessage(status, "success", "Приглашения отправлены на почту", "Если письма нет во «Входящих», проверьте папку «Спам». Приглашения также доступны в разделе «Мои приглашения».");
   } else if (delivery === "failed" || (sent === false && A())) {
     systemMessage(status, "warning", "Не удалось подтвердить отправку письма", "Приглашения доступны здесь. Чтобы запросить их повторно, в разделе «Мои приглашения» выберите «Найти приглашения по почте».");
   } else {
@@ -525,7 +525,7 @@ const V=o("#guest-last-name"),D=o("#guest-first-name"),tt=o("#guest-middle-name"
   kicker.append(fromSaved ? "Сохранённые приглашения" : "Электронные приглашения");
   heading.textContent = fromSaved
     ? invitations.length === 1 ? "Ваше приглашение" : "Выберите приглашение"
-    : invitations.length === 1 ? "Ваше приглашение оформлено" : "Ваши приглашения оформлены";
+    : invitations.length === 1 ? "Приглашение оформлено" : "Приглашения оформлены";
   const list = o("#seat-invitation-list");
   list.replaceChildren(...Array.from(groupByRow(invitations, ticket => ticket.places[0]), group => {
     const item = d("li", "seat-invitation-group");
@@ -535,7 +535,7 @@ const V=o("#guest-last-name"),D=o("#guest-first-name"),tt=o("#guest-middle-name"
       const place = ticket.places[0];
       const open = fromSaved
         ? d("button", "saved-seat-open")
-        : d("button", "quiet-button seat-open", "Открыть");
+        : d("button", "quiet-button seat-open", "Открыть приглашение");
       open.type = "button";
       open.setAttribute("aria-label", "Открыть приглашение: " + invitationSeatLabel(place));
       const seatName = d("strong", "", "Место " + place.number);
@@ -1032,7 +1032,7 @@ function preparePdfDownload(tickets) {
     error.hidden = true;
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
-    button.textContent = "Готовим PDF…";
+    button.textContent = "Подготавливаем файл…";
     try {
       const { buildInvitationPdf } = await import("./invitation-pdf.js?v=entry-copy");
       const file = await buildInvitationPdf(tickets, a || demoInvitationEvent);
@@ -1047,7 +1047,7 @@ function preparePdfDownload(tickets) {
         link.click();
       }
     } catch {
-      if (button.onclick === download && k.open) systemMessage(error, "error", "Не удалось подготовить PDF",
+      if (button.onclick === download && k.open) systemMessage(error, "error", "Не удалось скачать приглашения",
         "Попробуйте ещё раз. Отдельное приглашение можно открыть и скачать как изображение.");
     } finally {
       if (button.onclick === download) {
