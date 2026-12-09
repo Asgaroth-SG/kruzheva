@@ -56,7 +56,7 @@ export function showFormValidation(form, target, descriptions) {
     queueMicrotask(() => { first = true; });
     const field = event.target;
     const description = field.validity.customError ? field.validationMessage : descriptions[field.name];
-    systemMessage(target, 'warning', 'Проверьте данные в форме', description || 'Заполните отмеченное поле.');
+    systemMessage(target, 'warning', 'Проверьте данные в форме', description || 'Проверьте отмеченное поле.');
     validationNotice = true;
   }, true);
   form.addEventListener('input', () => {

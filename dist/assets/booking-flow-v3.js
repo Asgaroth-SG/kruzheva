@@ -1,4 +1,4 @@
-import { showFormValidation, systemCopy, systemMessage, systemMessageFromText } from "./system-messages.js?v=1";
+import { showFormValidation, systemCopy, systemMessage, systemMessageFromText } from "./system-messages.js?v=ux-copy-3";
 import { openLocalInvitation } from "./invitation-navigation.js?v=manage-booking";
 import { invitationSeatLabel, seatInvitations } from "./seat-invitation.js?v=stable-seat-number";
 import { seatLabel, seatLocation } from "./seat-label.js";
@@ -208,7 +208,7 @@ function updateBookingSummary() {
     return seatLocation(place) + " · " + seats;
   }).join(" / ");
   const submit = ot.querySelector('[type="submit"]');
-  submit.textContent = serverCheckout ? "Продолжить" : l.size === 1 ? "Оформить приглашение" : "Оформить приглашения";
+  submit.textContent = serverCheckout ? "Получить код" : l.size === 1 ? "Оформить приглашение" : "Оформить приглашения";
 }
 function F() {
   o("#empty-cart").hidden = l.size > 0;
@@ -619,8 +619,8 @@ showFormValidation(_, o("#recover-ticket-error"), {
   email: "Укажите адрес электронной почты, который использовали при оформлении приглашения.",
 });
 showFormValidation(ot, o("#booking-error"), {
-  lastName: "Укажите фамилию гостя.",
-  firstName: "Укажите имя гостя.",
+  lastName: "Введите фамилию.",
+  firstName: "Введите имя.",
   phone: "Проверьте номер телефона.",
   email: "Проверьте адрес электронной почты.",
   consent: "Отметьте согласие на обработку данных, чтобы оформить приглашения.",
@@ -923,7 +923,7 @@ _.addEventListener("submit", async event => {
     if (version === savedViewVersion) recoveryButton.disabled = !et() || (bookingId ? cancellationBlockedUntil : recoveryBlockedUntil) > Date.now();
   }
 });
-ot.addEventListener("submit",async t=>{if(t.preventDefault(),U.disabled||bookingClosed)return;const e=o("#guest-consent");if(!e.reportValidity())return;if(o("#guest-website").value||Date.now()-xt<1200){bookingNotice("Оформление пока недоступно. Подождите несколько секунд и попробуйте ещё раз.", "warning");return}let n=[];try{n=JSON.parse(localStorage.getItem(mt)||"[]").filter(r=>Date.now()-r<6e5)}catch{}if(n.length>=6){bookingNotice("Слишком много попыток оформления. Попробуйте позже.", "warning");return}const s=[V,D,tt].map(r=>r.value.trim());for(let r=0;r<s.length;r++)if(s[r]&&!/^[\p{L}][\p{L} '-]{1,49}$/u.test(s[r])){const B=[V,D,tt][r];B.setCustomValidity("Укажите имя буквами."),B.reportValidity();return}const[i,c,u]=s;if(!i||!c){(i?D:V).reportValidity();return}const m=s.filter(Boolean).join(" "),f=formatGuestPhone(G.value),p=H.value.trim();G.value=f;const phoneDigits=f.replace(/\D/g,"");if(!/^\+?[0-9 ()-]{10,35}$/.test(f)||!/^\d{10,15}$/.test(phoneDigits)||(f.startsWith("+7")&&phoneDigits.length!==11)){G.setCustomValidity("Проверьте номер телефона."),G.reportValidity();return}if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p)){H.setCustomValidity("Проверьте адрес почты."),H.reportValidity();return}const h=l.size;if(W(),l.size!==h||h===0){updateBookingSummary(),bookingNotice("Место уже недоступно. Выберите другое", "warning");return}let g;try{g=Kt(m,[...l.values()].sort(comparePlaces)),Object.assign(g,{lastName:i,firstName:c,middleName:u,phone:f,email:p}),g.consent=e.checked,g.trap=o("#guest-website").value}catch{bookingNotice("Не удалось подготовить приглашения. Попробуйте ещё раз.");return}if(a){
+ot.addEventListener("submit",async t=>{if(t.preventDefault(),U.disabled||bookingClosed)return;const e=o("#guest-consent");if(!e.reportValidity())return;if(o("#guest-website").value||Date.now()-xt<1200){bookingNotice("Оформление пока недоступно. Подождите несколько секунд и попробуйте ещё раз.", "warning");return}let n=[];try{n=JSON.parse(localStorage.getItem(mt)||"[]").filter(r=>Date.now()-r<6e5)}catch{}if(n.length>=6){bookingNotice("Слишком много попыток оформления. Попробуйте позже.", "warning");return}const s=[V,D,tt].map(r=>r.value.trim());for(let r=0;r<s.length;r++)if(s[r]&&!/^[\p{L}][\p{L} '-]{1,49}$/u.test(s[r])){const B=[V,D,tt][r];B.setCustomValidity("Укажите имя буквами."),B.reportValidity();return}const[i,c,u]=s;if(!i||!c){(i?D:V).reportValidity();return}const m=s.filter(Boolean).join(" "),f=formatGuestPhone(G.value),p=H.value.trim();G.value=f;const phoneDigits=f.replace(/\D/g,"");if(!/^\+?[0-9 ()-]{10,35}$/.test(f)||!/^\d{10,15}$/.test(phoneDigits)||(f.startsWith("+7")&&phoneDigits.length!==11)){G.setCustomValidity("Проверьте номер телефона."),G.reportValidity();return}if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p)){H.setCustomValidity("Проверьте адрес электронной почты."),H.reportValidity();return}const h=l.size;if(W(),l.size!==h||h===0){updateBookingSummary(),bookingNotice("Место уже недоступно. Выберите другое", "warning");return}let g;try{g=Kt(m,[...l.values()].sort(comparePlaces)),Object.assign(g,{lastName:i,firstName:c,middleName:u,phone:f,email:p}),g.consent=e.checked,g.trap=o("#guest-website").value}catch{bookingNotice("Не удалось подготовить приглашения. Попробуйте ещё раз.");return}if(a){
   U.disabled = true;
   bookingInProgress = true;
   try {

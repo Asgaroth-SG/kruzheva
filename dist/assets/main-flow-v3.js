@@ -1,4 +1,4 @@
-import { systemCopy, systemMessage } from "./system-messages.js?v=1";
+import { systemCopy, systemMessage } from "./system-messages.js?v=ux-copy-3";
 import { homeEventId, publicEventContacts } from "./demo-events-flow-v3.js";
 import { setEventPhone } from "./event-phone.js";
 import { eventStatusLabels, formatConcertDate, getEventStatus, getEventTiming, watchEventStatus } from "./event-status.js";
@@ -28,7 +28,7 @@ async function initializePublicPage() {
         finishPageLoading();
       }
     }
-    await import("./booking-flow-v3.js?v=ux-copy-2");
+    await import("./booking-flow-v3.js?v=ux-copy-3");
     hall.hidden = false;
   }
 }
