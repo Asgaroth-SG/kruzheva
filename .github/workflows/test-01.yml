@@ -2,7 +2,7 @@ name: TEST-01 · Проверки Кружев
 
 on:
   push:
-    branches: [release-preparation, personal-data-compliance, legal-documents-layout]
+    branches: [release-preparation, personal-data-compliance, legal-documents-layout, unified-consent-design]
   pull_request:
     branches: [release-preparation, personal-data-compliance]
   workflow_dispatch:

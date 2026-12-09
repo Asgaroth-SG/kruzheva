@@ -1,0 +1,30 @@
+/* Unified consent controls and new-tab document links. */
+:is(#guest-form .consent-field,.support-chat .support-chat-consent,.auth-consent) {
+  display:flex; align-items:flex-start; gap:9px; font-size:13px;
+  line-height:1.5; font-weight:400; margin:0;
+}
+:is(#guest-form .consent-field,.support-chat .support-chat-consent,.auth-consent) input[type="checkbox"] {
+  flex:none; width:18px; height:18px; min-height:0; margin:1px 0 0;
+  accent-color:#775fa2;
+}
+.auth-consent[hidden] { display:none; }
+:is(#guest-form .consent-field,.support-chat .support-chat-consent,.auth-consent) a {
+  color:#65448c; text-decoration:underline; text-underline-offset:.15em;
+}
+:is(#guest-form .legal-form-note,.support-chat .support-chat-legal,.auth-legal-links) {
+  margin:0 0 6px; padding-inline-start:27px; font-size:12px;
+  line-height:1.5; font-weight:400; color:#625b72; overflow-wrap:anywhere; text-align:start;
+}
+.auth-legal-links { margin-top:12px; padding-inline-start:0; }
+.auth-consent:not([hidden]) { margin-bottom:12px; }
+:is(#guest-form .legal-form-note,.support-chat .support-chat-legal,.auth-legal-links) a {
+  color:inherit; font:inherit; text-decoration:underline; text-underline-offset:.15em;
+}
+:is(#guest-form .legal-form-note,.support-chat .support-chat-legal,.auth-legal-links) a[target="_blank"]::after {
+  content:""; display:inline-block; width:12px; height:12px;
+  margin-inline-start:4px; vertical-align:-1px; background-color:currentColor;
+  mask:url("/assets/legal-external-link.svg") center/contain no-repeat;
+  -webkit-mask:url("/assets/legal-external-link.svg") center/contain no-repeat;
+}
+:is(#guest-form .legal-form-note,.support-chat .support-chat-legal,.auth-legal-links) a:hover { color:#493562; }
+:is(#guest-form .legal-form-note,.support-chat .support-chat-legal,.auth-legal-links,#guest-form .consent-field,.support-chat .support-chat-consent,.auth-consent) a:focus-visible { outline:2px solid #79549e; outline-offset:3px; border-radius:2px; }
